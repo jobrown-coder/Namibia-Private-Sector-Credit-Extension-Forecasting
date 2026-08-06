@@ -1,0 +1,2414 @@
+---
+title: "Determinants and Dynamics of Private Sector Credit Extension in Namibia"
+subtitle: "Comparative Evidence Using Econometric Models"
+author: "Jo-Brown Tjatindi"
+date: today
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-fold: true
+    code-tools: true
+    embed-resources: true
+
+  pdf:
+    toc: true
+    number-sections: true
+
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+## Background
+
+Private Sector Credit Extension (PSCE) refers to the total amount of loans and advances that commercial banks and other financial institutions provide to households and businesses. It captures the flow of credit into the private economy, including mortgages, personal loans, installment credit, and corporate borrowing for investment or working capital. In essence, PSCE is a measure of how much the private sector is leveraging financial resources to support consumption and production.
+
+Central banks monitor PSCE because it is a key indicator of monetary policy transmission and financial stability. When the central bank adjusts interest rates, the effect is often visible in credit growth: lower rates encourage borrowing and spending, while higher rates dampen demand for loans. Tracking PSCE helps policymakers understand whether monetary policy is influencing the economy as intended. It also provides early warning signals of overheating or stress. Excessive credit growth can lead to household over‑indebtedness and asset bubbles, while weak credit growth may signal weak investment and consumption.
+
+For Namibia’s economy, PSCE is particularly important because it drives both household demand and business investment. Mortgage lending, which makes up a large share of Namibian credit, fuels housing construction and property markets. Installment and personal loans support consumer spending, while corporate borrowing enables firms to expand and create jobs. Sustained growth in PSCE supports GDP growth, but sharp contractions can slow the economy.
+
+## Main Objective
+
+To examine the historical behaviour, determinants, dynamics and predictability of Namibia's Private Sector Credit Extension using descriptive analysis, time-series econometrics and forecasting techniques.
+
+## Specific Objectives
+
+1.  To examine the historical trends and composition of Private Sector Credit Extension (PSCE) in Namibia.
+
+2.  To compare the contribution of business and household credit to overall private sector credit growth.
+
+3.  To investigate the long-run equilibrium relationship between private sector credit, the repo rate, the prime lending rate, and inflation.
+
+4.  To estimate the short-run and long-run effects of monetary policy and inflation on private sector credit using a Vector Error Correction Model (VECM).
+
+5.  To assess the dynamic responses of private sector credit to monetary policy and inflation shocks using Impulse Response Functions (IRFs).
+
+6.  To quantify the contribution of monetary policy and inflation shocks to variations in private sector credit using Forecast Error Variance Decomposition (FEVD).
+
+7.  To evaluate the adequacy and stability of the estimated VECM through diagnostic tests and structural break analysis.
+
+8.  To assess the out-of-sample forecasting performance of the VECM in predicting private sector credit extension.
+
+## Questions
+
+-   How has PSCE evolved over time?
+-   What components drive business and household credit?
+-   How do monetary policy variables relate to credit?
+-   Is there a long-run equilibrium between credit, interest rates and inflation?
+-   How does PSCE respond to monetary policy shocks?
+-   Can econometric models forecast PSCE accurately?
+
+# Data and Methodology
+
+## Data Description
+
+| Column Name | Description |
+|------------------------------------|------------------------------------|
+| `Date` | Monthly observation date. |
+| `PSCE` | Total private sector credit extension. |
+| `Repo_rate` | Bank of Namibia policy interest rate. |
+| `Prime_rate` | Commercial banks’ prime lending rate. |
+| `CPI` | Consumer Price Index. |
+| `Business_credit` | Total credit extended to businesses. |
+| `Individual_credit` | Total credit extended to individuals or households. |
+| `Mortgage_loans_business` | Mortgage loans extended to businesses. |
+| `Mortgage_loans_individual` | Mortgage loans extended to individuals or households. |
+| `Overdrafts_business` | Overdraft credit extended to businesses. |
+| `Overdrafts_individual` | Overdraft credit extended to individuals or households. |
+| `Instalment_leasing_business` | Instalment credit and leasing finance extended to businesses. |
+| `Instalment_leasing_individual` | Instalment credit and leasing finance extended to individuals or households. |
+| `Other_loans_advances_business` | Other loans and advances extended to businesses. |
+| `Other_loans_advances_individual` | Other loans and advances extended to individuals or households. |
+
+## Analytical Framework
+
+The analysis contains two complementary components:
+
+-   **VAR (Vector Autoregression)** -- Multivariate time‑series model for stationary data. Useful when variables influence each other dynamically (e.g., GDP, inflation, interest rates).
+
+-   **VECM (Vector Error Correction Model)** -- Multivariate time‑series model for cointegrated non‑stationary data. It captures both the short‑term dynamics and the long‑term equilibrium adjustment.
+
+# 1 Data Preparation
+
+## Setup
+
+```{r}
+library(dplyr)
+library(lubridate)
+library(tidyr)
+library(scales)
+library(tidyverse)
+library(e1071)
+library(ggplot2)
+library(zoo)
+library(tibble)
+library(forecast)
+library(tseries)
+library(urca)
+library(vars)
+library(knitr)
+```
+
+## Data Import
+
+Import the raw NSX banking dataset and inspect its original structure before applying any transformations.
+
+```{r}
+setwd("C:/Users/tjati/OneDrive/Documents/R programming")
+
+library(readxl)
+Namibia_PSCE <- read_excel("Namibia PSCE.xlsx")
+hader <- head(Namibia_PSCE)
+
+options(scipen = 999)
+
+knitr::kable(
+hader,
+caption="The dataset")
+```
+
+## Data validation
+
+### Objective
+
+Prepare and validate the monthly dataset before analysis.
+
+### Questions
+
+-   Are there missing observations?
+
+-   Are variables correctly formatted?
+
+-   Are variables suitable for time-series analysis?
+
+```{r}
+summarize_table <- function(df) {
+  n_obs <- nrow(df)
+  n_cols <- ncol(df)
+  total_missing <- sum(is.na(df))
+  missing_per_col <- sapply(df, function(x) sum(is.na(x)))
+  numeric_cols <- sum(sapply(df, is.numeric))
+  non_numeric_cols <- n_cols - numeric_cols
+  summary_tbl <- tibble(
+    Metric = c("Observations", "Columns", "Numeric Columns", 
+               "Non-Numeric Columns", "Total Missing"),
+    Value  = c(n_obs, n_cols, numeric_cols, non_numeric_cols, total_missing))
+  missing_tbl <- tibble(
+    Metric = paste("Missing in", names(missing_per_col)),
+    Value  = as.integer(missing_per_col))
+  bind_rows(summary_tbl, missing_tbl)
+}
+temp_table <- summarize_table(Namibia_PSCE)
+
+knitr::kable(
+temp_table,
+caption="Data Validation Summary")
+```
+
+# 2 Exploratory Data Analysis
+
+## 2.1 Summary Statistics
+
+### Objective
+
+Understand the overall characteristics of the variables.
+
+### Questions
+
+-   What are the average levels?
+
+-   How dispersed are the variables?
+
+-   Are distributions skewed?
+
+```{r}
+describe_table <- function(df, digits = 2) {
+  num_df <- df[, sapply(df, is.numeric), drop = FALSE]
+  
+  describe_col <- function(x) {
+    missing_n <- sum(is.na(x))
+    x_clean <- x[!is.na(x)]
+    q <- quantile(x_clean, probs = c(0.25, 0.50, 0.75), type = 7)
+    c(
+      Count      = length(x_clean),
+      Mean       = round(mean(x_clean), digits),
+      Median     = round(median(x_clean), digits),
+      Std_Dev    = round(sd(x_clean), digits),
+      Variance   = round(var(x_clean), digits),
+      Minimum    = round(min(x_clean), digits),
+      `25%`      = round(q[1], digits),
+      `50%`      = round(q[2], digits),
+      `75%`      = round(q[3], digits),
+      Maximum    = round(max(x_clean), digits),
+      Range      = round(max(x_clean) - min(x_clean), digits),
+      Missing    = missing_n,
+      IQR        = round(IQR(x_clean), digits),
+      CV_Percent = round((sd(x_clean) / mean(x_clean)) * 100, digits),
+      Skewness   = e1071::skewness(x_clean, type = 2),
+      Kurtosis   = e1071::kurtosis(x_clean, type = 2))
+  }
+  
+  result <- sapply(num_df, describe_col)
+  as.data.frame(t(result), row.names = names(num_df))
+}
+
+Namibia_PSCE <- Namibia_PSCE %>%
+  mutate(Year = year(Date))
+
+yearly_summary <- Namibia_PSCE %>%
+  filter(Year %in% c(2025)) %>% # Filter for the year you want
+  group_split(Year)
+
+summary_table <- bind_rows(
+  lapply(yearly_summary, function(df) {
+    yr <- unique(df$Year)
+    out <- describe_table(df)
+    out <- rownames_to_column(out, "Variable")
+    out$Year <- yr
+    out
+  }))
+
+
+knitr::kable(
+summary_table,
+caption="Summary Statistics")
+```
+
+### Descriptive Insights (2025)
+
+-   **Private Sector Credit Extension (PSCE)** averaged **N\$121.36 billion** in 2025, with a low coefficient of variation (**2.23%**), indicating that overall credit remained relatively stable throughout the year.
+
+-   The **repo rate (6.71%)** and **prime lending rate (10.42%)** showed minimal variation, suggesting a stable monetary policy environment.
+
+-   **Inflation (CPI)** was also highly stable (CV = **0.61%**), reflecting limited price volatility during the year.
+
+-   **Individual credit (N\$69.44 billion)** exceeded **business credit (N\$50.41 billion)**, indicating that households accounted for the larger share of private sector borrowing.
+
+-   Within **business credit**, **Other Loans & Advances** were the largest component, while **Instalment & Leasing** was the most volatile (CV = **7.83%**), suggesting greater fluctuations in short-term business financing.
+
+-   Within **individual credit**, **Mortgage Loans** dominated and were the most stable credit product (CV = **0.24%**), reflecting the long-term nature of household mortgage borrowing.
+
+**Overall**, the descriptive statistics indicate a stable credit environment in 2025, characterized by steady lending activity, stable interest rates and inflation, and stronger household borrowing relative to business borrowing.
+
+## 2.2 Annual Distribution of PSCE
+
+### Objective
+
+Understand how the annual distribution changes over time.
+
+### Questions
+
+-   Has PSCE become more volatile?
+
+-   Which years experienced unusually large variation?
+
+```{r}
+describe_table1 <- function(df, digits = 1) {
+  num_df <- df[, sapply(df, is.numeric), drop = FALSE]
+  describe_col <- function(x) {
+    missing_n <- sum(is.na(x))
+    x_clean <- x[!is.na(x)]
+    c(
+      Mean       = mean(x_clean),
+      Minimum    = min(x_clean),
+      Maximum    = max(x_clean))}
+  result <- sapply(num_df, describe_col)
+}
+```
+
+```{r}
+Namibia_PSCE$Date <- as.Date(Namibia_PSCE$Date, format = "%Y-%m-%d")
+
+Namibia_PSCE <- Namibia_PSCE %>% mutate(Year = year(Date))
+
+yearly_summaries <- Namibia_PSCE %>%
+  group_split(Year) %>%
+  setNames(sort(unique(Namibia_PSCE$Year))) %>%
+  lapply(function(year_data) {
+    describe_table1(year_data %>% dplyr::select(-Date, -Year), digits = 1)})
+
+
+#------------------- All yearly summaries combined ----------------------
+
+yearly_summary_combined <- bind_rows(
+  lapply(names(yearly_summaries), function(year_value) {
+    summary_table <- yearly_summaries[[year_value]]
+    summary_table <- as.data.frame(summary_table)
+    summary_table %>%
+      rownames_to_column("Statistic") %>%
+      mutate(
+        Year = as.integer(year_value),
+        .before = 1)
+  }))
+
+
+rownames(yearly_summary_combined) <- NULL
+
+yearly_plot_summary <- yearly_summary_combined %>%
+  filter(
+    Statistic %in% c(
+      "Mean",
+      "Median",
+      "Minimum",
+      "25%",
+      "75%",
+      "Maximum"))
+
+yearly_plot_long <- yearly_plot_summary %>%
+  pivot_longer(
+    cols = -c(Year, Statistic),
+    names_to = "Variable",
+    values_to = "Value")
+
+
+#----------Annual Distribution of Private Sector Credit Extension----------
+
+yearly_plot_long %>%
+  filter(Variable == "PSCE", Statistic %in% c("Mean", "Minimum", "Maximum")) %>%
+  ggplot(aes(x = Year, y = Value, colour = Statistic)) +
+  annotate("rect",xmin=2011.5,xmax=2019.4,ymin=-Inf,ymax=Inf,fill="#AADED7",alpha=.22)+
+  annotate("rect",xmin=2019.5,xmax=2021.1,ymin=-Inf,ymax=Inf,fill="#FF8585",alpha=.22)+
+  annotate("rect",xmin=2021.1,xmax=2022.8,ymin=-Inf,ymax=Inf,fill="#FFE389",alpha=.22)+
+  geom_line(size = 0.8) +
+  geom_point(size = 1.9) +
+  annotate("text",x=2013.7,y=100000,label="Rapid growth:\nStronger within-year\ncredit expansion",colour="grey25",fontface="bold",size=3.0,hjust=0)+
+  annotate("text",x=2020.2,y=121000,label="COVID-19 period:\nSlower credit\nexpansion",colour="#B22222",fontface="bold",size=3.2)+
+  annotate("segment",x=2020.3,xend=2020.3,y=113000,yend=107000,colour="#B22222",linewidth=.6,arrow=arrow(length=unit(.13,"cm")))+
+  annotate("text",x=2021.1,y=90000,label="Recovery:\nCredit growth\naccelerated",colour="#EAB200",fontface="bold",size=3.2,hjust=0)+
+  annotate("segment",x=2021.5,xend=2021.4,y=98000,yend=105000,colour="#EAB200",linewidth=.6,arrow=arrow(length=unit(.14,"cm")))+
+  annotate("text",x=2023.6,y=101000,label="Wider\nannual range",colour="black",size=2.9,hjust=0)+
+  annotate("segment",x=2023.5,xend=2022.15,y=105000,yend=110000,colour="black",linewidth=.8,arrow=arrow(length=unit(.12,"cm")))+
+  annotate("segment",x=2024.8,xend=2025.15,y=106000,yend=116000,colour="black",linewidth=.8,arrow=arrow(length=unit(.12,"cm")))+
+  scale_color_manual(values = c("Mean" = "#296960","Minimum" = "#B5CFCB","Maximum" = "#B5CFCB")) +
+  scale_y_continuous(labels = scales::label_number(big.mark = ",",accuracy = 1)) +
+  labs(
+    title = "Annual Distribution of Private Sector Credit Extension",
+    subtitle = "Historical distributions across years (2006 - 2026)",
+    x = " ",
+    y = "PSCE (N$ Million)",
+    color = "Statistic",
+    caption = "Source: Bank of Namibia") +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold", size = 14, hjust = 0.5),
+    plot.subtitle = element_text(size = 11, hjust = 0.5, margin = margin(b = 10)),
+    axis.title.x = element_blank(),
+    axis.title.y = element_text(face = "bold", size = 9),
+    axis.text.x = element_text(hjust = 1, size = 9),
+    axis.text.y = element_text(hjust = 1, size = 9),
+    legend.position = "top",
+    legend.text = element_text(size = 9),
+    legend.title = element_blank(),
+    panel.background = element_rect(fill = "grey96", color = "grey70", linewidth = 0.6),
+    panel.grid.major.y = element_line(color = "white", linewidth = 0.7),
+    panel.grid.minor.y = element_line(color = "white", linewidth = 0.05),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank())
+
+```
+
+### Annual Distribution of Private Sector Credit Extension (2006-2026)
+
+-   **PSCE increased steadily** from approximately **N\$24 billion in 2006** to over **N\$125 billion in 2026**, indicating sustained long-term growth in private sector lending.
+
+-   Between **2012 and 2019**, credit expanded rapidly, with both the average level and the within-year range increasing, reflecting strong borrowing demand and economic activity.
+
+-   During the **COVID-19 period (2020–2021)**, the pace of credit expansion slowed noticeably, suggesting weaker lending activity amid heightened economic uncertainty.
+
+-   From **2022 onwards**, PSCE resumed its upward trajectory, with annual averages and maximum values rising consistently, indicating a recovery in credit demand.
+
+**Overall**, the figure shows that private sector credit in Namibia has followed a strong long-term upward trend, with only a temporary slowdown during the COVID-19 period before recovering in subsequent years.
+
+## 2.3 Within-Year Expansion
+
+### Objective
+
+Measure annual intra-year variability.
+
+### Questions
+
+-   Which years experienced the largest expansion?
+
+-   Was COVID associated with smaller annual ranges?
+
+```{r}
+yearly_plot_summary <- yearly_summary_combined %>%
+  filter(Statistic %in% c("Mean", "Median", "Minimum", "25%", "75%", "Maximum"))
+
+yearly_plot_long <- yearly_plot_summary %>%
+  pivot_longer(
+    cols = -c(Year, Statistic),
+    names_to = "Variable",
+    values_to = "Value")
+
+
+yearly_plot_ranges <- yearly_plot_long %>%
+  filter(Variable == "PSCE", Statistic %in% c("Minimum", "Maximum")) %>%
+  pivot_wider(
+    names_from = Statistic,
+    values_from = Value) %>%
+  mutate(
+    Annual_Range = Maximum - Minimum,
+    Annual_Range_Percent = (Maximum - Minimum) / Minimum * 100)
+
+
+top3 <- yearly_plot_ranges %>% slice_max(Annual_Range_Percent,n=3) %>% pull(Year)
+
+bottom3 <- yearly_plot_ranges %>% slice_min(Annual_Range_Percent,n=3) %>% pull(Year)
+
+psce_range <- yearly_plot_ranges %>%
+  mutate(Highlight=case_when(Year %in% top3 ~ "Highest",Year %in% bottom3 ~ "Lowest",TRUE ~ "Other"))
+
+ggplot(psce_range,aes(x=Year,y=Annual_Range_Percent))+
+  geom_col(aes(fill=Highlight),width=.9)+
+  geom_text(aes(label = scales::comma(round(Annual_Range_Percent, digits = 1))),
+    position = position_dodge(width = 0.8),angle = 0,hjust = -0.1,vjust = -0.8,
+    size = 3) +
+  geom_line(aes(group=1),colour="#004241",linewidth=.7)+
+  geom_point(colour="#004241",size=1.8)+
+  annotate("text",x=2010.2,y=16.8,label="Peak within-year\ncredit expansion",colour="#CB7A09",fontface="bold",size=3.1,hjust=1)+
+  annotate("segment",x=2010.4,xend=2012,y=16.3,yend=16.0,colour="#CB7A09",linewidth=.6,arrow=arrow(length=unit(.13,"cm")))+
+  annotate("text",x=2017.8,y=3.4,label="COVID-era slowdown:\ncredit expansion\nweakened",colour="#2F6B3A",fontface="bold",size=3.1,hjust=1)+
+  annotate("segment",x=2018,xend=2019.8,y=3.6,yend=1.8,colour="#2F6B3A",linewidth=.6,arrow=arrow(length=unit(.13,"cm")))+
+  annotate("text",x=2022.3,y=9.5,label="Quite volatility\nwithin-year credit growth",colour="#004241",fontface="bold",size=3.1,hjust=0)+
+  annotate("segment",x=2022.2,xend=2022,y=8.8,yend=7.6,colour="#004241",linewidth=.6,arrow=arrow(length=unit(.13,"cm")))+
+  annotate("segment",x=2025.8,xend=2026.1,y=8.6,yend=6.9,colour="#004241",linewidth=.6,arrow=arrow(length=unit(.13,"cm")))+
+  scale_fill_manual(values=c(
+    Highest="#CB7A09",
+    Lowest="#0D8295",
+    Other="grey90"))+
+  scale_y_continuous(labels=scales::label_number(suffix="%",accuracy=.1))+
+  labs(
+    title="Within-Year Expansion in Private Sector Credit Extension",
+    subtitle="% Variation between annual minimum and maximum PSCE",
+    x=NULL,
+    y="Annual range (%)",
+    caption="Source: Bank of Namibia")+
+  theme_minimal(base_size = 12)+
+  theme(
+    plot.title = element_text(face = "bold", size = 14, hjust = 0.5),
+    plot.subtitle = element_text(size = 11, hjust = 0.5, margin = margin(b = 10)),
+    axis.title.x = element_blank(),
+    axis.title.y = element_text(size = 10),
+    axis.text.x = element_text(hjust = 1, size = 9),
+    axis.text.y = element_blank(),
+    legend.position = "none",
+    legend.text = element_text(size = 9),
+    legend.title = element_blank(),
+    panel.background = element_rect(fill = "grey96", color = "grey70", linewidth = 0.6),
+    panel.grid.major.y = element_line(color = "white", linewidth = 0.7),
+    panel.grid.minor.y = element_line(color = "white", linewidth = 0.05),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank())
+
+```
+
+### Within-Year Expansion in Private Sector Credit Extension (2006-2026)
+
+-   The annual percentage difference between the minimum and maximum PSCE was **highest between 2012 and 2015**, peaking at **16.0% in 2012**, indicating strong within-year credit expansion.
+
+-   From **2016 onwards**, within-year credit growth declined steadily, suggesting a moderation in lending activity.
+
+-   During the **COVID-19 period (2020-2021)**, annual credit expansion reached its lowest levels (**3.1% and 1.7%**), reflecting weaker borrowing demand and increased economic uncertainty.
+
+-   Although **2022 and 2025** recorded temporary rebounds (**6.8% and 6.0%**), the improvements were not sustained, with lower growth observed in the following years.
+
+**Overall**, the figure indicates that Namibia experienced strong within-year credit expansion before 2016, followed by a structural slowdown, with COVID-19 intensifying the decline and only modest recovery thereafter.
+
+## 2.4 Business vs Household Credit
+
+### Objective
+
+Compare the evolution of business and household lending.
+
+### Questions
+
+-   Which sector drives credit growth?
+
+-   Have the two sectors behaved similarly?
+
+```{r}
+#--------------Business and Household Credit in Namibia-------------------------
+
+business_household <- Namibia_PSCE %>%
+  dplyr::select(Date,Business_credit,Individual_credit) %>%
+  tidyr::pivot_longer(
+    cols=c(Business_credit,Individual_credit),
+    names_to="Sector",
+    values_to="Credit") %>%
+  dplyr::mutate(
+    Sector=dplyr::recode(
+      Sector,
+      Business_credit="Businesses",
+      Individual_credit="Households"))
+
+
+ggplot(business_household,aes(x=Date,y=Credit,colour=Sector))+
+  geom_line(linewidth=.8)+
+  scale_colour_manual(values=c("Businesses"="#CB7A09","Households"="#095763"))+
+  scale_y_continuous(labels=label_number(big.mark=",",accuracy=1))+
+  labs(
+    title="Business and Household Credit in Namibia",
+    subtitle="Monthly private-sector credit balances, 2006-2026",
+    x=NULL,
+    y="Credit (N$ Million)",
+    colour=NULL,
+    caption="Source: Bank of Namibia")+
+  theme_minimal(base_size = 12)+
+  theme(
+    plot.title = element_text(face = "bold", size = 14, hjust = 0.5),
+    plot.subtitle = element_text(size = 11, hjust = 0.5, margin = margin(b = 10)),
+    axis.title.x = element_blank(),
+    axis.title.y = element_text(size = 10),
+    axis.text.x = element_text(hjust = 1, size = 9),
+    axis.text.y=element_text(size=9),
+    legend.position = "top",
+    legend.text = element_text(size = 9),
+    legend.title = element_blank(),
+    panel.background = element_rect(fill = "grey96", color = "grey65", linewidth = 0.6),
+    panel.grid.major.y = element_line(color = "white", linewidth = 0.7),
+    panel.grid.minor.y = element_line(color = "white", linewidth = 0.05),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank())
+
+```
+
+### Business and Household Credit in Namibia (2006-2026)
+
+-   Both **business and household credit** increased steadily between **2006 and 2026**, reflecting sustained growth in private sector borrowing.
+
+-   **Household credit consistently exceeded business credit** throughout the period, indicating that households remained the largest contributors to private sector credit.
+
+-   A noticeable slowdown is observed around **2020-2021**, particularly for household credit, reflecting the impact of the COVID-19 pandemic on borrowing activity.
+
+-   From **2022** onwards, both sectors resumed growth, although household credit continued to expand at a faster pace than business credit.
+
+**Overall**, the figure shows that household borrowing has been the primary driver of private sector credit growth in Namibia, while business credit has grown steadily but at a slower rate.
+
+## 2.5 Year-on-Year Growth
+
+### Objective
+
+Measure short-run credit growth.
+
+### Questions
+
+-   When did growth accelerate?
+
+-   When did growth slow?
+
+```{r}
+business_household_growth <- Namibia_PSCE %>%
+  arrange(Date) %>%
+  mutate(
+    Business_growth=(Business_credit/lag(Business_credit,12)-1)*100,
+    Household_growth=(Individual_credit/lag(Individual_credit,12)-1)*100) %>%
+  dplyr::select(Date,Business_growth,Household_growth) %>%
+  pivot_longer(cols=c(Business_growth,Household_growth),names_to="Sector",values_to="Growth") %>%
+  mutate(Sector=dplyr::recode(Sector,"Business_growth"="Businesses","Household_growth"="Households"))
+
+```
+
+```{r}
+ggplot(business_household_growth,aes(x=Date,y=Growth,colour=Sector))+
+  geom_hline(yintercept=0,colour="grey50",linetype="dashed")+
+  geom_line(linewidth=.8,na.rm=TRUE)+
+  annotate("rect",xmin=as.Date("2020-01-01"),xmax=as.Date("2026-05-31"),ymin=-Inf,ymax=Inf,fill="#FF8585",alpha=.22)+
+  annotate("text",x=as.Date("2023-05-01"),y=16.8,label="After COVID-19:\nA drop in credit\nexpansion growth",
+           colour="#B22222",fontface="bold",size=3.1)+
+  scale_colour_manual(values=c("Businesses"="#CB7A09","Households"="#095763"))+
+  scale_y_continuous(labels=label_number(suffix="%",accuracy=.1))+
+  labs(title="Year-on-Year Growth in Business and Household Credit",
+       subtitle="Twelve-month percentage change in private-sector credit",
+       x=NULL,
+       y="Annual growth (%)",
+       colour=NULL,
+       caption="Source: Bank of Namibia")+
+  theme_minimal(base_size=12)+
+  theme(
+    plot.title=element_text(face="bold",size=14,hjust=.5),
+    plot.subtitle=element_text(size=11,hjust=.5,margin=margin(b=10)),
+    axis.title.x=element_blank(),
+    axis.title.y=element_text(size=10),
+    axis.text.x=element_text(size=9),
+    axis.text.y=element_text(size=9),
+    legend.position="top",
+    panel.background=element_rect(fill="grey96",colour="grey70",linewidth=.6),
+    panel.grid.major.y=element_line(colour="white",linewidth=.7),
+    panel.grid.minor.y=element_line(colour="white",linewidth=.05),
+    panel.grid.major.x=element_blank(),
+    panel.grid.minor=element_blank())
+
+```
+
+### Year-on-Year Growth in Business and Household Credit (2007-2026)
+
+-   **Business credit growth** was generally more volatile than **household credit**, with several periods of rapid expansion followed by sharp slowdowns.
+
+-   **Household credit growth** remained relatively stable over time, although it gradually declined from double-digit growth before 2020 to lower growth rates thereafter.
+
+-   During the **COVID-19 period (2020-2021)**, both sectors experienced a marked decline in annual credit growth, indicating weaker borrowing demand and tighter economic conditions.
+
+-   After the pandemic, **credit growth recovered modestly**, but both business and household growth rates remained below their pre-COVID levels, suggesting a slower pace of credit expansion.
+
+**Overall**, the figure indicates that while private sector credit continued to grow after COVID-19, the rate of expansion remained subdued, with business lending exhibiting greater volatility than household lending.
+
+## 2.6 Composition of Business Credit
+
+### Objective
+
+Understand business borrowing behaviour.
+
+### Questions
+
+-   Which lending products dominate?
+
+-   Has the composition changed?
+
+```{r}
+credit_comp <- Namibia_PSCE %>%
+  dplyr::select(Date,
+         Mortgage_loans_business,
+         Overdrafts_business,
+         Instalment_leasing_business,
+         Other_loans_advances_business,
+         Mortgage_loans_individual,
+         Overdrafts_individual,
+         Instalment_leasing_individual,
+         Other_loans_advances_individual)
+
+business <- credit_comp %>%
+  dplyr::select(Date,
+         Mortgage_loans_business,
+         Overdrafts_business,
+         Instalment_leasing_business,
+         Other_loans_advances_business) %>%
+  rename(
+    Mortgage=Mortgage_loans_business,
+    Overdrafts=Overdrafts_business,
+    `Instalment & Leasing`=Instalment_leasing_business,
+    `Other Loans`=Other_loans_advances_business
+  ) %>%
+  pivot_longer(-Date,names_to="Type",values_to="Credit")
+
+ggplot(business,aes(Date,Credit,fill=Type))+
+  geom_area(position="fill",alpha=.95)+
+  scale_fill_manual(values=c(
+    Mortgage="#0B3041",
+    Overdrafts="#CB7A09",
+    `Instalment & Leasing`="#095763",
+    `Other Loans`="#B0BAC4"))+
+  scale_y_continuous(labels=scales::percent_format(accuracy=1))+
+  labs(title="Composition of Business Credit",
+       subtitle="Percentage contribution of each lending product",
+       x=NULL,
+       y="Share of Business Credit (%)",
+       fill=NULL,
+       caption="Source: Bank of Namibia")+
+  theme_minimal(base_size=12) +
+  theme(
+    plot.title=element_text(face="bold",size=14,hjust=.5),
+    plot.subtitle=element_text(size=11,hjust=.5,margin=margin(b=10)),
+    axis.title.x=element_blank(),
+    axis.title.y=element_text(size=10),
+    axis.text.x=element_text(size=9),
+    axis.text.y=element_text(size=9),
+    legend.position="top",
+    panel.background=element_rect(fill="grey96",colour="grey70",linewidth=.6),
+    panel.grid.major.y=element_line(colour="white",linewidth=.7),
+    panel.grid.minor.y=element_line(colour="white",linewidth=.05),
+    panel.grid.major.x=element_blank(),
+    panel.grid.minor=element_blank())
+```
+
+### Composition of Business Credit (2006-2026)
+
+-   **Overdrafts** accounted for the largest share of business credit in the early years but declined steadily over time, indicating reduced reliance on short-term borrowing.
+
+-   The share of **Other Loans & Advances** increased consistently, becoming the dominant component in recent years, suggesting a shift toward longer-term business financing.
+
+-   **Mortgage lending** remained relatively stable, with a modest increase in its contribution over the study period.
+
+-   **Instalment and Leasing** maintained a fairly consistent share, with only minor fluctuations throughout the period.
+
+**Overall**, the composition of business credit shifted away from short-term overdraft financing towards other loans and advances, reflecting changes in business financing patterns over time.
+
+## 2.7 Composition of Household Credit
+
+### Objective
+
+Understand household borrowing behaviour.
+
+### Questions
+
+-   Is household credit mainly mortgage driven?
+
+-   Has consumer borrowing changed?
+
+```{r}
+credit_comp1 <- Namibia_PSCE %>%
+  dplyr::select(Date,
+         Mortgage_loans_business,
+         Overdrafts_business,
+         Instalment_leasing_business,
+         Other_loans_advances_business,
+         Mortgage_loans_individual,
+         Overdrafts_individual,
+         Instalment_leasing_individual,
+         Other_loans_advances_individual)
+
+households <- credit_comp1 %>%
+  dplyr::select(Date,
+         Mortgage_loans_individual,
+         Overdrafts_individual,
+         Instalment_leasing_individual,
+         Other_loans_advances_individual) %>%
+  rename(
+    Mortgage=Mortgage_loans_individual,
+    Overdrafts=Overdrafts_individual,
+    `Instalment & Leasing`=Instalment_leasing_individual,
+    `Other Loans`=Other_loans_advances_individual) %>%
+  pivot_longer(-Date,names_to="Type",values_to="Credit")
+
+ggplot(households,aes(Date,Credit,fill=Type))+
+  geom_area(position="fill",alpha=.9)+
+  scale_fill_manual(values=c(
+    Mortgage="#0B3041",
+    Overdrafts="#CB7A09",
+    `Instalment & Leasing`="#095763",
+    `Other Loans`="#B0BAC4"))+
+  scale_y_continuous(labels=scales::percent_format(accuracy=1))+
+  labs(title="Composition of Household Credit",
+       subtitle="Percentage contribution of each lending product",
+       x=NULL,
+       y="Share of Household Credit (%)",
+       fill=NULL,
+       caption="Source: Bank of Namibia")+
+  theme_minimal(base_size=12) +
+  theme(
+    plot.title=element_text(face="bold",size=14,hjust=.5),
+    plot.subtitle=element_text(size=11,hjust=.5,margin=margin(b=10)),
+    axis.title.x=element_blank(),
+    axis.title.y=element_text(size=10),
+    axis.text.x=element_text(size=9),
+    axis.text.y=element_text(size=9),
+    legend.position="top",
+    panel.background=element_rect(fill="grey96",colour="grey70",linewidth=.6),
+    panel.grid.major.y=element_line(colour="white",linewidth=.7),
+    panel.grid.minor.y=element_line(colour="white",linewidth=.05),
+    panel.grid.major.x=element_blank(),
+    panel.grid.minor=element_blank())
+
+```
+
+### Composition of Household Credit (2006-2026)
+
+-   **Mortgage loans** consistently accounted for the largest share of household credit, highlighting housing finance as the primary driver of household borrowing.
+
+-   The share of **Other Loans & Advances** increased gradually over time, indicating growing demand for general-purpose consumer credit.
+
+-   **Overdrafts** represented only a small proportion of household credit and declined slightly over the study period, suggesting reduced reliance on short-term borrowing.
+
+-   **Instalment and Leasing** remained relatively stable, with only minor changes in its contribution.
+
+**Overall**, household credit remained heavily concentrated in mortgage lending, while the gradual increase in other loans and advances reflects a modest diversification of household borrowing over time.
+
+## 2.8 Credit Shares
+
+### Objective
+
+Compare the contribution of businesses and households.
+
+### Questions
+
+-   Which contributes more?
+
+-   Has market share shifted?
+
+```{r}
+share <- Namibia_PSCE %>%
+  mutate(
+    Households=Individual_credit/PSCE*100,
+    Businesses=Business_credit/PSCE*100)
+
+share_long <- share %>%
+  dplyr::select(Date,Households,Businesses) %>%
+  pivot_longer(-Date,names_to="Sector",values_to="Share")
+
+ggplot(share_long,aes(Date,Share,colour=Sector))+
+  geom_line(linewidth=.9)+
+  annotate("rect",xmin=as.Date("2022-09-01"),xmax=as.Date("2024-09-01"),ymin=-Inf,ymax=Inf,fill="#4FB162",alpha=.22)+
+  annotate("text",x=as.Date("2014-01-01"),y=49.8,label="Business share exceeds 40%\nafter a decade",colour="#004241",fontface="bold",size=3.1)+
+  annotate("segment",x=as.Date("2014-09-01"),xend=as.Date("2014-11-01"),y=47.3,yend=40.2,colour="black",linewidth=.6,arrow=arrow(length=unit(.13,"cm")))+
+  annotate("text",x=as.Date("2023-12-01"),y=67.8,label="Household share increases\nafter a huge drop",colour="#004241",fontface="bold",size=3.1)+
+  annotate("segment",x=as.Date("2022-09-01"),xend=as.Date("2022-05-01"),y=65.3,yend=54.8,colour="black",linewidth=.6,arrow=arrow(length=unit(.13,"cm")))+
+  annotate("segment",x=as.Date("2024-09-01"),xend=as.Date("2024-09-01"),y=65.3,yend=56.7,colour="black",linewidth=.6,arrow=arrow(length=unit(.13,"cm")))+
+  scale_colour_manual(values=c(
+    Businesses="#CB7A09",
+    Households="#095763"))+
+  scale_y_continuous(labels=label_number(suffix="%"))+
+  labs(title="Share of Private Sector Credit",
+       subtitle="Business and household contribution to total private-sector credit",
+       x=NULL,
+       y="Share (%)",
+       colour=NULL,
+       caption="Source: Bank of Namibia")+
+  theme_minimal(base_size=12) +
+  theme(
+    plot.title=element_text(face="bold",size=14,hjust=.5),
+    plot.subtitle=element_text(size=11,hjust=.5,margin=margin(b=10)),
+    axis.title.x=element_blank(),
+    axis.title.y=element_text(size=10),
+    axis.text.x=element_text(size=9),
+    axis.text.y=element_text(size=9),
+    legend.position="top",
+    panel.background=element_rect(fill="grey96",colour="grey70",linewidth=.6),
+    panel.grid.major.y=element_line(colour="white",linewidth=.7),
+    panel.grid.minor.y=element_line(colour="white",linewidth=.05),
+    panel.grid.major.x=element_blank(),
+    panel.grid.minor=element_blank())
+
+```
+
+### Share of Private Sector Credit (2006-2026)
+
+-   **Households consistently accounted for the larger share** of total private sector credit, although their contribution gradually declined from about **68% in 2006** to around **56–58%** in recent years.
+
+-   The **business share increased steadily**, exceeding **40% around 2015**, indicating that businesses became increasingly important contributors to private sector credit.
+
+-   Around **2023**, the household share experienced a temporary decline before recovering, while the business share fell slightly over the same period.
+
+-   By **2026**, the credit market remained household-dominated, with households contributing approximately **58%** and businesses **42%** of total private sector credit.
+
+**Overall**, the figure shows a gradual shift toward a more balanced credit market, with business lending gaining importance over time, although households continue to account for the majority of private sector credit.
+
+## 2.9 Indexed Growth
+
+### Objective
+
+Compare long-term growth paths.
+
+### Questions
+
+-   Which sector has grown faster?
+
+-   Are there structural shifts?
+
+```{r}
+indexed <- Namibia_PSCE %>%
+  mutate(
+    Business=Business_credit/dplyr::first(Business_credit)*100,
+    Households=Individual_credit/dplyr::first(Individual_credit)*100) %>%
+  dplyr::select(Date,Business,Households) %>%
+  pivot_longer(-Date,names_to="Sector",values_to="Index")
+
+cagr <- indexed %>%
+  group_by(Sector) %>%
+  dplyr::summarise(
+    start_year = min(Date),
+    end_year = max(Date),
+    start_value = dplyr::first(Index),
+    end_value = dplyr::last(Index),
+    years = as.numeric(difftime(max(Date), min(Date), units = "days")) / 365,
+    CAGR = (end_value / start_value)^(1/years) - 1)
+
+ggplot(indexed,aes(Date,Index,colour=Sector))+
+  geom_line(linewidth=.9)+
+  geom_hline(yintercept=100,linetype="dashed",colour="grey40")+
+  annotate("rect", xmin = as.Date("2020-01-01"), xmax = as.Date("2022-12-31"),
+           ymin = 0, ymax = Inf, alpha = 0.2, fill = "lightblue") +
+  annotate("text", x = as.Date("2021-06-01"), y = 250,
+           label = "COVID-19 slowdown\nfor Household\ncredit", colour = "darkblue", size = 3.6, fontface = "italic") +
+  annotate("rect", xmin = as.Date("2014-01-01"), xmax = as.Date("2018-12-31"),
+           ymin = 0, ymax = Inf, alpha = 0.1, fill = "orange") +
+  annotate("text", x = as.Date("2024-11-01"), y = 560,
+           label = paste0("Business CAGR: ", round(cagr$CAGR[cagr$Sector=="Business"]*100,1), "%"),
+           colour = "#CB7A09", fontface = "bold",size=3.1) +
+  annotate("text", x = as.Date("2024-11-01"), y = 360,
+           label = paste0("Households CAGR: ", round(cagr$CAGR[cagr$Sector=="Households"]*100,1), "%"),
+           colour = "#095763", fontface = "bold",size=3.1) +
+  annotate("segment", x = as.Date("2013-01-01"), xend = as.Date("2019-01-01"),
+           y = 340, yend = 590, arrow = arrow(length = unit(0.4, "cm")),
+           colour = "orange") +
+  annotate("text", x = as.Date("2016-06-01"), y = 600,
+           label = "Rapid growth phase", colour = "orange", size = 4) +
+  scale_colour_manual(values=c(
+    Business="#CB7A09",
+    Households="#095763"))+
+  labs(title="Indexed Growth of Private Sector Credit",
+       subtitle="January 2006 = 100",
+       x=NULL,
+       y="Index (2006 = 100)",
+       colour=NULL,
+       caption="Source: Author's Calculations")+
+  theme_minimal(base_size=12) +
+  theme(
+    plot.title=element_text(face="bold",size=14,hjust=.5),
+    plot.subtitle=element_text(size=11,hjust=.5,margin=margin(b=10)),
+    axis.title.x=element_blank(),
+    axis.title.y=element_text(size=10),
+    axis.text.x=element_text(size=9),
+    axis.text.y=element_text(size=9),
+    legend.position="top",
+    panel.background=element_rect(fill="grey94",colour="grey70",linewidth=.6),
+    panel.grid.major.y=element_line(colour="white",linewidth=.7),
+    panel.grid.minor.y=element_line(colour="white",linewidth=.05),
+    panel.grid.major.x=element_blank(),
+    panel.grid.minor=element_blank())
+
+```
+
+### Indexed Growth of Private Sector Credit (2006-2026)
+
+-   Both **business and household credit** increased substantially over the study period, reflecting sustained long-term growth in private sector lending.
+
+-   **Business credit grew at a faster pace** than household credit, particularly during **2014-2019**, indicating stronger expansion in business borrowing.
+
+-   **Household credit growth slowed during the COVID-19 period (2020-2022)**, with a noticeable flattening of the growth trajectory compared to previous years.
+
+-   By **2026**, business credit had increased by more than **seven times** its 2006 level, compared with approximately **4.6 times** for household credit.
+
+**Overall**, business credit recorded stronger long-term growth (**CAGR: 10.2%**) than household credit (**CAGR: 7.8%**), although households continued to account for the larger share of total private sector credit.
+
+# 3. Time-Series Modelling
+
+Time‑series modelling is the practice of analyzing data points collected over time to uncover underlying patterns such as trends, seasonality, and cycles, and then using those insights to forecast future values. Unlike ordinary regression, the order of observations matters because past values influence future ones. It is widely applied in economics, finance, engineering, and many other fields where understanding how things evolve over time is crucial.
+
+### Key Uses of Time‑Series Modelling
+
+-   **Forecasting**: Predicting future outcomes like sales, demand, GDP, or stock prices.
+
+-   **Trend analysis**: Identifying long‑term upward or downward movements in data.
+
+-   **Seasonality detection**: Capturing recurring patterns (e.g., holiday shopping spikes, weather cycles).
+
+-   **Anomaly detection**: Spotting unusual events such as fraud, equipment failure, or market shocks.
+
+-   **Risk management**: Modeling volatility and uncertainty, especially in finance.
+
+-   **Policy and planning**: Helping governments, businesses, and organizations make informed decisions based on expected future conditions.
+
+### Common Time‑Series Models
+
+-   **AR (Autoregressive)** -- Models current values as a function of past values. Good for short‑term forecasting.
+
+-   **MA (Moving Average)** -- Models current values based on past error terms. Useful for smoothing noise.
+
+-   **ARMA / ARIMA** -- Combines AR + MA; ARIMA adds differencing to handle non‑stationary data. Widely used in economics and finance.
+
+-   **SARIMA (Seasonal ARIMA)** -- Extends ARIMA to capture seasonality (e.g., monthly retail sales, weather cycles).
+
+-   **ETS (Exponential Smoothing)** -- Uses weighted averages of past values, emphasizing recent data. Simple and robust for business forecasting.
+
+-   **VAR (Vector Autoregression)** -- Multivariate time‑series model for stationary data. Useful when variables influence each other dynamically (e.g., GDP, inflation, interest rates).
+
+-   **VECM (Vector Error Correction Model)** -- Multivariate time‑series model for cointegrated non‑stationary data. It captures both the short‑term dynamics and the long‑term equilibrium adjustment.
+
+-   **State‑Space / Kalman Filter** -- Models hidden states evolving over time. Common in engineering, navigation, and dynamic systems.
+
+-   **GARCH (Generalized Autoregressive Conditional Heteroskedasticity)** -- Captures time‑varying volatility. Essential in financial risk modelling.
+
+-   **Machine Learning (RNN, LSTM, Transformers)** -- Learns complex nonlinear temporal dependencies. Powerful for high‑frequency or large datasets (e.g., sensor data, stock tick data).
+
+## 3.1 Time-series plotting
+
+### 3.1.1 Economic Indicators Over Time
+
+### Objective
+
+Compare long-term growth paths.
+
+```{r}
+Namibia_PSCE$Date <- as.Date(Namibia_PSCE$Date)
+
+ts_long <- Namibia_PSCE %>%
+  pivot_longer(
+    cols = c(PSCE, Repo_rate, Prime_rate, CPI),
+    names_to = "Indicator",
+    values_to = "Value")
+
+
+ggplot(ts_long, aes(x = Date, y = Value)) +
+  geom_line() +
+  facet_wrap(~ Indicator, scales = "free_y") +
+  labs(title = "Economic Indicators Over Time", x = NULL, y = NULL) +
+  theme_minimal(base_size=12) +
+  theme(
+    plot.title=element_text(face="bold",size=14,hjust=.5),
+    plot.subtitle=element_text(size=11,hjust=.5,margin=margin(b=10)),
+    axis.title.x=element_blank(),
+    axis.title.y=element_text(size=10),
+    axis.text.x=element_text(size=9),
+    axis.text.y=element_text(size=9),
+    legend.position="top",
+    panel.background=element_rect(fill="grey94",colour="grey70",linewidth=.6),
+    panel.grid.major.y=element_line(colour="white",linewidth=.7),
+    panel.grid.minor.y=element_line(colour="white",linewidth=.05),
+    panel.grid.major.x=element_blank(),
+    panel.grid.minor=element_blank())
+
+```
+
+### Economic Indicators Over Time (2006-2026)
+
+-   **PSCE** and **CPI** followed a consistent upward trend, indicating sustained growth in private sector credit and the general price level.
+
+-   The **repo** and **prime lending rates** fluctuated over time, with a sharp decline during **2020–2021** followed by gradual increases as monetary policy tightened.
+
+-   **Overall**, private sector credit continued to expand despite changes in interest rates, suggesting resilient credit demand over the study period.
+
+### 3.1.2 Time-series decomposition of PSCE
+
+### Objective
+
+Compare long-term growth paths.
+
+```{r}
+psce_ts <- ts(
+  Namibia_PSCE$PSCE,
+  start=c(2006,1),
+  frequency=12)
+
+autoplot(stl(psce_ts,s.window="periodic"))
+```
+
+### Time Series Decomposition of PSCE (2006-2026)
+
+-   The **trend component** shows a strong and sustained increase in private sector credit over the study period, confirming long-term credit expansion.
+
+-   The **seasonal component** exhibits a consistent recurring monthly pattern, indicating that PSCE follows predictable seasonal fluctuations each year.
+
+-   The **remainder (irregular) component** is generally small but displays larger shocks around **2022-2025**, suggesting temporary events that are not explained by the long-term trend or seasonality.
+
+**Overall**, PSCE is primarily driven by a strong upward trend with stable seasonal behaviour, while irregular fluctuations have only a limited influence on its long-term growth.
+
+## 3.2 Stationarity
+
+### Objective
+
+Determine integration order.
+
+### Questions
+
+-   Are variables stationary?
+
+-   Are they I(1)?
+
+### 3.2.1 Stationarity Tests: All variables have a unit root
+
+```{r}
+variables <- c("PSCE","Repo_rate","Prime_rate","CPI","Business_credit","Individual_credit")
+
+stationarity <- lapply(variables, function(v) {
+  data.frame(
+    Variable = v,
+    ADF_p    = adf.test(Namibia_PSCE[[v]])$p.value,
+    KPSS_p   = kpss.test(Namibia_PSCE[[v]])$p.value,
+    PP_p     = pp.test(Namibia_PSCE[[v]])$p.value)
+})
+
+stationarity <- bind_rows(stationarity)
+
+station1 <- stationarity %>%
+  mutate(
+    ADF_stationary  = ifelse(ADF_p < 0.05, "Stationary", "Non-stationary"),
+    KPSS_stationary = ifelse(KPSS_p > 0.05, "Stationary", "Non-stationary"),
+    PP_stationary   = ifelse(PP_p < 0.05, "Stationary", "Non-stationary"))
+
+knitr::kable(
+station1,
+caption="Stationary: Unit root test")
+```
+
+### Stationarity Tests (Levels)
+
+-   The **ADF, KPSS, and Phillips-Perron (PP)** tests consistently indicate that **all variables are non-stationary in their levels**.
+
+-   High **ADF and PP p-values (\> 0.05)** fail to reject the null hypothesis of a unit root, while the **KPSS p-values (0.01)** reject the null hypothesis of stationarity.
+
+-   These results suggest that **PSCE, Repo Rate, Prime Rate, CPI, Business Credit, and Individual Credit exhibit time trends and are not suitable for direct modelling in levels**.
+
+**Overall**, the variables must be transformed (e.g., first differenced or modelled within a cointegration framework) before estimating time series models such as VAR or VECM.
+
+### 3.2.2 Stationarity Tests: Stationary after taking the first difference: I(1)
+
+```{r}
+stationarity_diff <- lapply(variables, function(v) {
+  x <- diff(Namibia_PSCE[[v]])
+  data.frame(
+    Variable = v,
+    ADF_p    = adf.test(x)$p.value,
+    KPSS_p   = kpss.test(x)$p.value,
+    PP_p     = pp.test(x)$p.value)
+})
+
+stationarity_diff <- bind_rows(stationarity_diff)
+
+# Add interpretation columns
+stationarity_diff <- stationarity_diff %>%
+  mutate(
+    ADF_stationary  = ifelse(ADF_p < 0.05, "Stationary", "Non-stationary"),
+    KPSS_stationary = ifelse(KPSS_p > 0.05, "Stationary", "Non-stationary"),
+    PP_stationary   = ifelse(PP_p < 0.05, "Stationary", "Non-stationary"))
+
+knitr::kable(
+stationarity_diff,
+caption="Stationary: After first difference")
+```
+
+### Stationarity Tests after First Differencing
+
+-   After first differencing, **all variables are stationary** according to the **ADF, KPSS, and Phillips-Perron (PP)** tests.
+
+-   The **ADF and PP tests** produced p-values of **0.01** for all variables, indicating strong evidence against the presence of a unit root.
+
+-   The **KPSS test** returned p-values greater than **0.05** for all variables, confirming that the differenced series are stationary.
+
+-   These results indicate that **PSCE, Repo Rate, Prime Rate, CPI, Business Credit, and Individual Credit are integrated of order one (I(1))**, meaning they become stationary after one differencing.
+
+-   Since all variables share the same order of integration, they satisfy the prerequisite for **Johansen cointegration analysis** to determine whether a long-run equilibrium relationship exists.
+
+-   If cointegration is established, the **Vector Error Correction Model (VECM)** is the appropriate modelling approach because it captures both the long-run equilibrium relationship and the short-run dynamics among the variables.
+
+## 3.3 Lag Selection
+
+### Objective
+
+Choose optimal lag length.
+
+### Questions
+
+-   Which lag minimizes information criteria?
+
+```{r}
+lag_selection <- VARselect(
+  dplyr::select(
+    Namibia_PSCE,
+    PSCE, Repo_rate, Prime_rate, CPI),
+  lag.max = 12,
+  type = "const")
+
+lag_table <- as.data.frame(lag_selection$criteria) %>%
+  tibble::rownames_to_column("Lag")
+
+# Add the suggested lag order for each criterion
+lag_summary <- data.frame(
+  Criterion = c("AIC", "HQ", "SC", "FPE"),
+  Suggested_Lag = c(
+    lag_selection$selection["AIC(n)"],
+    lag_selection$selection["HQ(n)"],
+    lag_selection$selection["SC(n)"],
+    lag_selection$selection["FPE(n)"]))
+
+
+
+knitr::kable(
+lag_table,
+caption="Lag Selection Processes")
+
+knitr::kable(
+lag_summary,
+caption="Suggested Lag Order")
+```
+
+### Optimal Lag Length Selection
+
+-   The Akaike Information Criterion (AIC), Hannan-Quinn Criterion (HQ), Schwarz Criterion (SC/BIC), and Final Prediction Error (FPE) all selected an **optimal lag length of 3**.
+
+-   The agreement across all four selection criteria provides strong evidence that a **three-lag specification** best captures the dynamics of the variables while maintaining model parsimony.
+
+-   Choosing **three lags** allows the model to account for delayed effects of changes in interest rates, inflation, and credit variables on PSCE without introducing unnecessary complexity.
+
+-   Based on these results, a **lag length of 3** was adopted for the subsequent **Johansen cointegration test** and **Vector Error Correction Model (VECM)** estimation.
+
+## 3.4 Johansen Cointegration Tests
+
+### How Johansen Cointegration Works
+
+-   **Purpose**: Tests whether multiple non‑stationary time series are cointegrated, example, they share a long‑run equilibrium relationship even though individually they may wander.
+
+-   **Approach**:
+
+-   Starts from a VAR model and rewrites it into a Vector Error Correction Model (VECM).
+
+-   Uses the rank of the cointegration matrix to determine how many cointegrating relationships exist.
+
+-   **Two test statistics are used:**
+
+-   Trace test: checks the null hypothesis of at most *r* cointegrating vectors against the alternative of more.
+
+-   Maximum eigenvalue test: checks the null of *r* cointegrating vectors against the alternative of *r+1*.
+
+-   **Interpretation**: If the test statistic exceeds the critical value, you reject the null and conclude there is at least one cointegrating vector.
+
+-   **Outcome**: Identifies both the number of cointegrating relationships and the actual cointegration vectors (long‑run equations linking the variables).
+
+### Objective
+
+Determine long-run equilibrium relationship.
+
+### Questions
+
+-   Does a stable long-run relationship exist?
+
+```{r}
+Namibia_PSCE_log <- Namibia_PSCE %>%   
+  mutate(     
+    ln_PSCE=log(PSCE),     
+    ln_CPI=log(CPI),     
+    ln_Business_credit=log(Business_credit),     
+    ln_Individual_credit=log(Individual_credit)) 
+vecm_data <- Namibia_PSCE_log %>%   
+  dplyr::select(     
+    ln_PSCE,     
+    Repo_rate,     
+    Prime_rate,     
+    ln_CPI)  
+
+johansen_trace_log <- ca.jo(   
+  vecm_data,   
+  type="trace",   
+  ecdet="const",   
+  K=3)
+
+johansen_eigen_log <- ca.jo(   
+  vecm_data,   
+  type = "eigen",   
+  ecdet = "const",   
+  K = 3)  
+
+trace_summary_log <- summary(johansen_trace_log) 
+eigen_summary_log <- summary(johansen_eigen_log)  
+
+trace_table_log <- as.data.frame(trace_summary_log@teststat)
+
+colnames(trace_table_log) <- "Trace_Stat"
+trace_table_log$Hypothesis <- rownames(trace_summary_log@teststat)
+trace_table_log$Critical_5pct <- trace_summary_log@cval[, "5pct"]
+trace_table_log$Decision <- ifelse(trace_table_log$Trace_Stat > trace_table_log$Critical_5pct,
+                               "Reject H0", "Fail to Reject H0")
+
+
+eigen_summary_log <- summary(johansen_eigen_log)
+
+eigen_table_log <- as.data.frame(eigen_summary_log@teststat)
+colnames(eigen_table_log) <- "Eigen_Stat"
+eigen_table_log$Hypothesis <- rownames(eigen_summary_log@teststat)
+eigen_table_log$Critical_5pct <- eigen_summary_log@cval[, "5pct"]
+eigen_table_log$Decision <- ifelse(eigen_table_log$Eigen_Stat > eigen_table_log$Critical_5pct,
+                               "Reject H0", "Fail to Reject H0")
+
+cointegration_vectors_log <- johansen_trace_log@V
+
+
+
+
+
+knitr::kable(
+cointegration_vectors_log,
+caption="Log-transformed Cointegration Vector")
+
+knitr::kable(
+trace_table_log,
+caption="Log-tranformed Trace Table")
+
+knitr::kable(
+eigen_table_log,
+caption="Log-tranformed Eigen Table")
+```
+
+### Johansen Cointegration Test (Log-Transformed Variables)
+
+-   The Johansen Trace and Maximum Eigenvalue tests were conducted to determine whether a long-run equilibrium relationship exists among log PSCE, Repo Rate, Prime Rate, and log CPI.
+
+-   The Trace test rejected the null hypotheses of no cointegration (r = 0) and at most two cointegrating relationships **(r ≤ 2)**, indicating the presence of two cointegrating vectors at the 5% significance level.
+
+-   Similarly, the Maximum Eigenvalue test rejected the null hypotheses of no cointegration (r = 0) and at most one cointegrating relationship (r ≤ 1), while failing to reject the remaining hypotheses. This also supports the existence of two cointegrating vectors.
+
+-   The agreement between the Trace and Maximum Eigenvalue tests provides strong evidence that the variables share long-run equilibrium relationships, despite being individually non-stationary.
+
+-   Since all variables are **I(1)** and cointegration is confirmed, the **Vector Error Correction Model (VECM)** is the appropriate modelling framework. The VECM captures both the **long-run equilibrium relationships** and the **short-run adjustments** among private sector credit, interest rates, and inflation.
+
+**Overall**, the results indicate that **PSCE, Repo Rate, Prime Rate, and CPI move together in the long run**, implying that deviations from their long-run equilibrium are temporary and are corrected over time through the adjustment process captured by the VECM.
+
+# 4. Vector Error Correction Model (VECM)
+
+### Objective
+
+Estimate long-run and short-run relationships.
+
+### Questions
+
+-   How quickly does PSCE adjust?
+
+-   Which variables matter in the short run?
+
+### 4.1 VECM long-run relationships.
+
+```{r}
+vecm <- cajorls(johansen_trace_log,r=2)
+
+beta_table <- data.frame(
+  Variable=rownames(vecm$beta),
+  Coefficient=vecm$beta[,1]) %>%
+  mutate(
+    Coefficient=round(Coefficient,4),
+    Direction=case_when(
+      Coefficient>0 ~ "Positive",
+      Coefficient<0 ~ "Negative",
+      TRUE ~ "Reference"),
+    Interpretation=case_when(
+      Variable=="ln_PSCE.l3"
+      ~ "Normalising variable representing long-run private sector credit",
+      Variable=="Repo_rate.l3" & Coefficient>0
+      ~ "Higher repo rates are associated with higher equilibrium PSCE (before normalisation).",
+      Variable=="Repo_rate.l3" & Coefficient<0
+      ~ "Higher repo rates are associated with lower equilibrium PSCE (before normalisation).",
+      Variable=="Prime_rate.l3" & Coefficient>0
+      ~ "Higher prime lending rates increase the equilibrium relation (before normalisation).",
+      Variable=="Prime_rate.l3" & Coefficient<0
+      ~ "Higher prime lending rates reduce the equilibrium relation (before normalisation).",
+      Variable=="ln_CPI.l3" & Coefficient>0
+      ~ "Inflation enters the long-run equilibrium positively (before normalisation).",
+      Variable=="ln_CPI.l3" & Coefficient<0
+      ~ "Inflation enters the long-run equilibrium negatively (before normalisation).",
+      Variable=="constant"
+      ~ "Intercept of the long-run equilibrium equation.",
+      TRUE ~ ""))
+
+
+knitr::kable(
+beta_table,
+caption="The Beta Coefficient: Long-run")
+```
+
+### Long-Run Cointegrating Equation (β Coefficients)
+
+-   The long-run equation is normalised on log PSCE, making PSCE the dependent equilibrium variable.
+
+-   Prime lending rate has a positive long-run coefficient (0.2913), suggesting that it moves positively with PSCE in the estimated long-run equilibrium relationship.
+
+-   Inflation (log CPI) also has a positive coefficient (1.4029), indicating that increases in the general price level are associated with higher levels of private sector credit over the long run.
+
+-   The negative constant (-22.2469) represents the intercept of the long-run equilibrium equation and ensures that the relationship is correctly centred.
+
+-   Overall, the cointegrating equation suggests that private sector credit, lending rates, and inflation maintain a stable long-run equilibrium relationship, supporting the use of the VECM to analyse both long-run and short-run dynamics.
+
+**Note:** Because the Johansen cointegrating vectors are identified only up to a scaling factor, the signs and magnitudes of the β coefficients should be interpreted as describing the long-run equilibrium relationship, rather than as direct causal effects or elasticities.
+
+### 4.2 VECM short-run relationships.
+
+```{r}
+psce_summary <- summary(vecm$rlm)[[1]]$coefficients
+
+psce_short_run <- as.data.frame(psce_summary) %>%
+  rownames_to_column("Regressor") %>%
+  rename(
+    Estimate=Estimate,
+    Std_Error=`Std. Error`,
+    T_Value=`t value`,
+    P_Value=`Pr(>|t|)`) %>%
+  mutate(
+    across(c(Estimate,Std_Error,T_Value,P_Value),~round(.x,4)),
+    Significance=case_when(
+      P_Value<0.01 ~ "Significant at 1%",
+      P_Value<0.05 ~ "Significant at 5%",
+      P_Value<0.10 ~ "Significant at 10%",
+      TRUE ~ "Not significant"),
+    Interpretation=case_when(
+      Regressor=="ect1" & Estimate<0 & P_Value<0.05
+      ~ paste0(abs(round(Estimate*100,2)),
+               "% of disequilibrium is corrected each month"),
+      Regressor=="ect1" & P_Value>=0.05
+      ~ "No statistically significant adjustment to long-run equilibrium",
+      grepl("Repo_rate",Regressor) & P_Value<0.05
+      ~ "Repo-rate changes have a significant short-run effect on PSCE growth",
+      grepl("Prime_rate",Regressor) & P_Value<0.05
+      ~ "Prime-rate changes have a significant short-run effect on PSCE growth",
+      grepl("ln_CPI",Regressor) & P_Value<0.05
+      ~ "Inflation changes have a significant short-run effect on PSCE growth",
+      grepl("ln_PSCE",Regressor) & P_Value<0.05
+      ~ "Past PSCE growth significantly affects current PSCE growth",
+      TRUE
+      ~ "No statistically significant short-run effect"))
+
+
+knitr::kable(
+psce_short_run,
+caption="PSCE Short Run")
+```
+
+### Short-Run Dynamics of PSCE (VECM)
+
+-   The first error correction term (ECT1) is negative and statistically significant (β = -0.0032, *p* = 0.0135), confirming the existence of a long-run equilibrium relationship. This indicates that deviations from equilibrium are corrected over time, although the adjustment is relatively slow, with approximately 0.32% of the disequilibrium corrected each month.
+
+-   The second error correction term (ECT2) is not statistically significant (*p* = 0.2610), suggesting that it does not contribute meaningfully to the short-run adjustment of PSCE.
+
+-   None of the lagged short-run variables including PSCE, Repo Rate, Prime Rate, and CPI are statistically significant at the 5% level, indicating that short-run changes in these variables do not have a significant immediate effect on PSCE.
+
+Overall, the results suggest that private sector credit is driven primarily by long-run equilibrium adjustments rather than short-run fluctuations in interest rates or inflation. This implies that monetary and price changes influence PSCE gradually over time rather than producing immediate changes in credit extension.
+
+# 5 Diagnostic Tests
+
+## Objective
+
+Evaluate model adequacy.
+
+### Questions
+
+-   Are residuals independent?
+
+-   Is the model stable?
+
+-   Are residuals normally distributed?
+
+-   Is heteroskedasticity present?
+
+```{r}
+vecm_var <- vec2var(johansen_trace_log,r=2)
+
+serial_result <- serial.test(vecm_var,lags.pt=12,type="PT.asymptotic")
+serial_bg <- serial.test(vecm_var,lags.bg=12,type="BG")
+normality_result <- normality.test(vecm_var,multivariate.only=FALSE)
+arch_result <- arch.test(vecm_var,lags.multi=12,multivariate.only=FALSE)
+
+#------------------------------------------------------------
+# Companion-matrix roots and VECM stability
+#------------------------------------------------------------
+
+A <- vecm_var$A
+K <- vecm_var$K
+p <- vecm_var$p
+
+companion_matrix <- rbind(
+  do.call(cbind,A),
+  cbind(
+    diag(K*(p-1)),
+    matrix(0,nrow=K*(p-1),ncol=K)))
+
+vecm_roots <- eigen(companion_matrix)$values
+root_modulus <- Mod(vecm_roots)
+
+tol <- 1e-8
+cointegration_rank <- 2
+expected_unit_roots <- K-cointegration_rank
+
+roots_near_one <- sum(abs(root_modulus-1)<=tol)
+roots_inside <- sum(root_modulus<1-tol)
+roots_outside <- sum(root_modulus>1+tol)
+
+non_unit_roots <- root_modulus[root_modulus<1-tol]
+
+largest_non_unit_root <- if(length(non_unit_roots)>0){
+  max(non_unit_roots)
+}else{
+  NA_real_
+}
+
+stability_decision <- if(
+  roots_outside==0 &&
+  roots_near_one==expected_unit_roots
+){
+  "Stable cointegrated VECM"
+}else{
+  "Potentially unstable or misspecified"
+}
+
+#------------------------------------------------------------
+# Combined diagnostic table
+#------------------------------------------------------------
+
+diagnostics_table <- tibble(
+  Test=c(
+    "Portmanteau Test",
+    "Breusch-Godfrey LM Test",
+    "Jarque-Bera Normality",
+    "Multivariate ARCH Test",
+    "Observed Unit Roots",
+    "Expected Unit Roots",
+    "Largest Non-Unit Root",
+    "Roots Outside Unit Circle",
+    "VECM Stability"),
+
+  Statistic=c(
+    round(as.numeric(serial_result$serial$statistic),2),
+    round(as.numeric(serial_bg$serial$statistic),2),
+    round(as.numeric(normality_result$jb.mul$JB$statistic),2),
+    round(as.numeric(arch_result$arch.mul$statistic),2),
+    roots_near_one,
+    expected_unit_roots,
+    round(largest_non_unit_root,4),
+    roots_outside,
+    NA),
+
+  P_Value=c(
+    round(serial_result$serial$p.value,4),
+    round(serial_bg$serial$p.value,4),
+    round(normality_result$jb.mul$JB$p.value,4),
+    round(arch_result$arch.mul$p.value,4),
+    NA,
+    NA,
+    NA,
+    NA,
+    NA),
+
+  Decision=c(
+    ifelse(
+      serial_result$serial$p.value>0.05,
+      "No serial correlation",
+      "Serial correlation present"),
+
+    ifelse(
+      serial_bg$serial$p.value>0.05,
+      "No serial correlation",
+      "Serial correlation present"),
+
+    ifelse(
+      normality_result$jb.mul$JB$p.value>0.05,
+      "Normally distributed residuals",
+      "Non-normal residuals"),
+
+    ifelse(
+      arch_result$arch.mul$p.value>0.05,
+      "No ARCH effects",
+      "ARCH effects present"),
+
+    paste0(
+      roots_near_one,
+      " unit roots observed"),
+
+    paste0(
+      expected_unit_roots,
+      " unit roots expected"),
+
+    ifelse(
+      largest_non_unit_root<1,
+      "Inside unit circle",
+      "Outside unit circle"),
+
+    ifelse(
+      roots_outside==0,
+      "No explosive roots",
+      "Explosive roots detected"),
+
+    stability_decision))
+
+
+knitr::kable(
+diagnostics_table,
+caption="Diagnostic Table")
+```
+
+### VECM Diagnostic Tests
+
+-   The **Portmanteau Test (*p* = 0.0987) and Breusch-Godfrey LM Test (*p* = 0.1330)** both fail to reject the null hypothesis, indicating no evidence of serial correlation in the residuals. This suggests that the VECM adequately captures the dynamic relationships among the variables.
+
+-   The **Jarque-Bera Normality Test (*p* \< 0.001)** rejects the null hypothesis of normality, indicating that the residuals are not normally distributed. While this may affect statistical inference, it is not uncommon in macroeconomic time series.
+
+-   The **Multivariate ARCH Test (*p* \< 0.001)** indicates the presence of heteroskedasticity (ARCH effects), suggesting that the variance of the residuals changes over time.
+
+-   The model identified two unit roots, which matches the expected number of unit roots for the specified cointegration rank, confirming consistency with the theoretical VECM specification.
+
+-   The largest non-unit root (0.995) lies inside the unit circle, and no roots fall outside the unit circle, indicating that the estimated system is dynamically stable.
+
+**Overall**, despite the presence of non-normal residuals and heteroskedasticity, the VECM satisfies the key requirements of no serial correlation and dynamic stability, supporting the reliability of the estimated long-run and short-run relationships.
+
+# 6. Dynamic Analysis
+
+## 6.1 Impulse Response Functions
+
+### Objective
+
+Measure responses to shocks.
+
+### Questions
+
+-   How does PSCE respond to Repo shocks?
+
+-   Prime shocks?
+
+-   Inflation shocks?
+
+```{r}
+irf_repo <- irf(
+  vecm_var,
+  impulse = "Repo_rate",
+  response = "ln_PSCE",
+  n.ahead = 24,
+  boot = TRUE,
+  runs = 1000,
+  ci = 0.95)
+
+
+irf_prime <- irf(
+  vecm_var,
+  impulse = "Prime_rate",
+  response = "ln_PSCE",
+  n.ahead = 24,
+  boot = TRUE,
+  runs = 1000,
+  ci = 0.95)
+
+
+irf_cpi <- irf(
+  vecm_var,
+  impulse = "ln_CPI",
+  response = "ln_PSCE",
+  n.ahead = 24,
+  boot = TRUE,
+  runs = 1000,
+  ci = 0.95)
+
+
+irf_to_df <- function(irf_obj, shock_name){
+  data.frame(
+    Month = seq_along(irf_obj$irf[[1]]) - 1,
+    IRF   = as.numeric(irf_obj$irf[[1]]),
+    Lower = as.numeric(irf_obj$Lower[[1]]),
+    Upper = as.numeric(irf_obj$Upper[[1]]),
+    Shock = rep(shock_name, length(irf_obj$irf[[1]])),
+    stringsAsFactors = FALSE)
+  }
+
+
+df_repo  <- irf_to_df(irf_repo,  "Repo Rate Shock")
+df_prime <- irf_to_df(irf_prime, "Prime Rate Shock")
+df_cpi   <- irf_to_df(irf_cpi,   "CPI Shock")
+
+irf_all <- rbind(df_repo, df_prime, df_cpi)
+
+ggplot(irf_all, aes(x = Month, y = IRF)) +
+  geom_ribbon(aes(ymin = Lower, ymax = Upper), fill = "#B38B70", alpha = .25) +
+  geom_line(colour = "#0B3041", linewidth = 1) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey40") +
+  scale_x_continuous(breaks = seq(0, max(irf_all$Month), by = 3)) +
+  facet_wrap(~ Shock, scales = "free_y") +
+  labs(
+    title = "Impulse Responses of Private Sector Credit",
+    subtitle = "Responses to Repo, Prime, and CPI Shocks (95% CI)",
+    x = "Months after shock",
+    y = "Response of ln(PSCE)",
+    caption = "Source: Author's VECM estimates") +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold", size = 14, hjust = .5),
+    plot.subtitle = element_text(size = 11, hjust = .5, margin = margin(b = 10)),
+    axis.title = element_text(size = 10),
+    axis.text = element_text(size = 9),
+    panel.background = element_rect(fill = "grey96", colour = "grey70", linewidth = .6),
+    panel.grid.major.y = element_line(colour = "white", linewidth = .7),
+    panel.grid.minor.y = element_line(colour = "white", linewidth = .05),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor.x = element_blank())
+
+```
+
+### Impulse Response Functions of PSCE
+
+-   A **positive shock to the repo rate** initially has a negligible effect on PSCE, but its impact becomes increasingly **negative over time**, indicating that tighter monetary policy gradually reduces private sector credit.
+
+-   Similarly, a **shock to the prime lending rate** leads to a persistent decline in PSCE, suggesting that higher borrowing costs discourage credit demand in the medium to long run.
+
+-   A **positive inflation (CPI) shock** also produces a small but sustained negative response in PSCE, implying that rising prices may weaken credit expansion over time.
+
+-   The responses are relatively modest in magnitude, indicating that **PSCE adjusts gradually rather than abruptly** following macroeconomic shocks.
+
+**Overall**, the impulse response analysis shows that shocks to **interest rates and inflation have a negative long-run effect on private sector credit**, with the strongest responses observed several months after the initial shock.
+
+## 6.2 Forecast Error Variance Decomposition
+
+### Description
+
+Forecast Error Variance Decomposition measures the proportion of PSCE forecast uncertainty explained by shocks to PSCE itself, the repo rate, the prime lending rate and inflation over different forecast horizons.
+
+### Objective
+
+To assess the relative importance of monetary policy and inflation shocks in explaining changes in future Private Sector Credit Extension.
+
+### Research Questions
+
+-   How much of PSCE forecast uncertainty is explained by its own shocks?
+-   How important are repo-rate, prime-rate and inflation shocks over time?
+-   Do monetary policy shocks become more influential at longer forecast horizons?
+
+```{r}
+#---------------------------------------------------------
+# Forecast Error Variance Decomposition
+#---------------------------------------------------------
+
+fevd_results <- fevd(vecm_var,n.ahead=36)
+
+psce_fevd <- as.data.frame(fevd_results$ln_PSCE) %>%
+  mutate(
+    Horizon=1:n(),
+    across(-Horizon,~.x*100)) %>%
+  relocate(Horizon)
+
+psce_fevd_long <- psce_fevd %>%
+  pivot_longer(
+    cols=-Horizon,
+    names_to="Shock",
+    values_to="Contribution") %>%
+  mutate(
+    Shock=dplyr::recode(
+      Shock,
+      ln_PSCE="PSCE",
+      Repo_rate="Repo Rate",
+      Prime_rate="Prime Rate",
+      ln_CPI="CPI"))
+
+fevd_selected <- psce_fevd %>%
+  filter(Horizon%in%c(1,6,12,18,24,36)) %>%
+  rename(
+    `PSCE Shock`=ln_PSCE,
+    `Repo Rate Shock`=Repo_rate,
+    `Prime Rate Shock`=Prime_rate,
+    `CPI Shock`=ln_CPI)
+
+knitr::kable(
+  fevd_selected,
+  digits=2,
+  caption="Selected-Horizon Forecast Error Variance Decomposition of PSCE (%)")
+
+
+
+ggplot(psce_fevd_long,aes(x=Horizon,y=Contribution,colour=Shock))+
+  geom_line(linewidth=.9)+
+  geom_point(size=1.5)+
+  scale_colour_manual(values=c(
+    "PSCE"="#0B3041",
+    "Repo Rate"="#CB7A09",
+    "Prime Rate"="#B38B70",
+    "CPI"="#B0BAC4"))+
+  scale_x_continuous(breaks=seq(1,37,2))+
+  scale_y_continuous(
+    labels=scales::label_percent(scale=1),
+    breaks=scales::pretty_breaks(n=6))+
+  labs(
+    title="Forecast Error Variance Decomposition of PSCE",
+    subtitle="Contribution of structural shocks to PSCE forecast uncertainty",
+    x="Forecast Horizon (Months)",
+    y="Share of Forecast Variance",
+    colour=NULL,
+    caption="Source: Author's VECM estimates")+
+  theme_minimal(base_size=12)+
+  theme(
+    plot.title=element_text(face="bold",size=14,hjust=.5),
+    plot.subtitle=element_text(size=11,hjust=.5,margin=margin(b=10)),
+    axis.title.x=element_text(face="bold",size=9),
+    axis.title.y=element_text(face="bold",size=9),
+    axis.text.x=element_text(size=9),
+    axis.text.y=element_text(size=9),
+    legend.position="top",
+    panel.background=element_rect(fill="grey96",colour="grey70",linewidth=.6),
+    panel.grid.major.y=element_line(colour="white",linewidth=.7),
+    panel.grid.minor.y=element_line(colour="white",linewidth=.05),
+    panel.grid.major.x=element_blank(),
+    panel.grid.minor.x=element_blank())
+```
+
+### Forecast Error Variance Decomposition (FEVD)
+
+-    **Short-run dominance of PSCE:** At the one month forecast horizon, 100% of PSCE forecast uncertainty is explained by its own shocks, indicating that external macroeconomic factors have no immediate influence.
+
+-    **Limited short-term monetary policy effects:** Up to 12 months, the repo rate, prime lending rate, and inflation jointly explain less than 2% of PSCE forecast uncertainty, suggesting a slow monetary policy transmission mechanism.
+
+-    **Increasing importance of interest rates:** From 18 to 36 months, the contribution of the repo and prime lending rates increases steadily. At the 36 month horizon, the repo rate explains 16.94% and the prime lending rate 15.08% of forecast uncertainty.
+
+-    **Persistent role of PSCE:** Despite the growing influence of monetary policy, PSCE remains the dominant source of its own forecast variance, accounting for 64.19% after 36 months.
+
+-    **Minimal influence of inflation:** CPI contributes the least throughout the forecast horizon, explaining only 3.79% of PSCE forecast uncertainty after 36 months.
+
+**Overall,** the FEVD results suggest that private sector credit is primarily self-driven in the short run, while monetary policy shocks particularly the repo and prime lending rates become increasingly important in explaining credit dynamics over the long run.
+
+# 7. Forecasting
+
+## 7.1 Forecasts
+
+### Objective
+
+Forecast future PSCE and evaluate forecasting performance.
+
+### Questions
+
+-   Can the VECM predict future credit?
+
+-   Is the forecast accurate?
+
+-   Is bias small?
+
+-   Is MAPE acceptable?
+
+-   How accurately does the VECM predict private sector credit extension when it is re-estimated each month using newly available information?
+
+### 7.1.1 Forecasting: Last 24 months as test data
+
+#### 7.1.1.1 The forecast accuracy on unseen data
+
+```{r}
+forecast_horizon <- 24
+n_obs <- nrow(Namibia_PSCE_log)
+
+train_data <- Namibia_PSCE_log[1:(n_obs-forecast_horizon),]
+test_data <- Namibia_PSCE_log[(n_obs-forecast_horizon+1):n_obs,]
+
+train_vecm_data <- train_data %>%
+  dplyr::select(ln_PSCE,Repo_rate,Prime_rate,ln_CPI)
+
+
+train_lag_selection <- VARselect(
+  train_vecm_data,
+  lag.max=12,
+  type="const")
+
+
+train_johansen <- ca.jo(
+  train_vecm_data,
+  type="trace",
+  ecdet="const",
+  K=3)
+
+train_vecm_var <- vec2var(
+  train_johansen,
+  r=2)
+
+train_forecast <- predict(
+  train_vecm_var,
+  n.ahead=forecast_horizon,
+  ci=.95)
+
+accuracy_data <- data.frame(
+  Date=test_data$Date,
+  Actual=test_data$PSCE,
+  Forecast=exp(train_forecast$fcst$ln_PSCE[,"fcst"]),
+  Lower=exp(train_forecast$fcst$ln_PSCE[,"lower"]),
+  Upper=exp(train_forecast$fcst$ln_PSCE[,"upper"]),
+  Error=exp(train_forecast$fcst$ln_PSCE[,"fcst"])-test_data$PSCE)
+
+forecast_accuracy <- accuracy_data %>%
+  summarise(
+    MAE=mean(abs(Actual-Forecast),na.rm=TRUE),
+    RMSE=sqrt(mean((Actual-Forecast)^2,na.rm=TRUE)),
+    MAPE=mean(abs((Actual-Forecast)/Actual),na.rm=TRUE)*100,
+    Bias=mean(Forecast-Actual,na.rm=TRUE),
+    Coverage=mean(Actual>=Lower & Actual<=Upper,na.rm=TRUE)*100)
+
+forecast_accuracy_table <- forecast_accuracy %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Metric",
+    values_to = "Value"
+  ) %>%
+  mutate(
+    Value = case_when(
+      Metric == "Coverage" ~ paste0(round(Value, 1), "%"),
+      TRUE ~ as.character(round(Value, 2))
+    ),
+    Interpretation = case_when(
+      Metric == "MAE" ~ "Average absolute forecast error (N$ million)",
+      Metric == "RMSE" ~ "Root mean squared forecast error (N$ million)",
+      Metric == "MAPE" ~ "Average percentage forecasting error",
+      Metric == "Bias" ~ "Average forecast bias (positive = over-forecasting)",
+      Metric == "Coverage" ~ "Actual values within the 95% prediction interval"
+    ))
+
+
+accuracy_data1 <- head(accuracy_data)
+
+knitr::kable(
+forecast_accuracy_table,
+caption="Accuracy metrics")
+
+knitr::kable(
+accuracy_data1,
+caption="Actual vs Forecasted Data")
+```
+
+### Forecast Accuracy of the VECM
+
+-   The forecasting performance was evaluated using the **last 24 months of the dataset**, which were reserved as out-of-sample test data, while the remaining observations were used for model estimation.
+
+-   The model achieved a **Mean Absolute Error (MAE)** of **N\$1.81 billion**, indicating that forecasts deviated from the actual PSCE values by approximately this amount on average.
+
+-   The **Root Mean Squared Error (RMSE)** of **N\$2.27 billion** suggests that larger forecast errors were relatively infrequent, demonstrating good overall predictive performance.
+
+-   The **Mean Absolute Percentage Error (MAPE)** was only **1.49%**, indicating **high forecasting accuracy**, with average prediction errors below 2% of the observed PSCE values.
+
+-   The model exhibited a **positive forecast bias (N\$700.62 million)**, suggesting a slight tendency to **overestimate** private sector credit.
+
+-   The **95% prediction interval achieved 100% coverage**, meaning that all actual PSCE observations in the **24-month test period** fell within the model's forecast confidence intervals.
+
+**Overall**, the VECM demonstrated **strong out-of-sample forecasting performance**, producing accurate and reliable forecasts over the final **24 months** of the sample, with only minor over-prediction and excellent coverage of observed values.
+
+#### 7.1.1.2 Future forecasting
+
+```{r}
+future_horizon <- 31
+
+full_vecm_data <- Namibia_PSCE_log %>%
+  dplyr::select(ln_PSCE,Repo_rate,Prime_rate,ln_CPI)
+
+full_johansen <- ca.jo(full_vecm_data,type="trace",ecdet="const", K=3)
+
+full_vecm_var <- vec2var(full_johansen, r=2)
+
+future_forecast <- predict(full_vecm_var,n.ahead=future_horizon,ci=.95)
+
+last_date <- max(Namibia_PSCE_log$Date)
+
+future_dates <- seq.Date(from=last_date %m+% months(1),by="month",
+  length.out=future_horizon)
+
+future_forecast_table <- data.frame(
+  Date=future_dates,
+  Forecast=exp(future_forecast$fcst$ln_PSCE[,"fcst"]),
+  Lower=exp(future_forecast$fcst$ln_PSCE[,"lower"]),
+  Upper=exp(future_forecast$fcst$ln_PSCE[,"upper"])) %>%
+  mutate(
+    Forecast=round(Forecast,2),
+    Lower=round(Lower,2),
+    Upper=round(Upper,2))
+
+future_forecast_table1 <- head(future_forecast_table)
+
+knitr::kable(
+future_forecast_table1,
+caption="Future Forecasted Data")
+```
+
+Interpretation
+
+#### 7.1.1.3 The forecast visual: Against unseen data and future forecast
+
+```{r}
+#=========================================================================
+#           Actual versus VECM forecast over the last 24 months
+#=========================================================================
+ggplot(accuracy_data,aes(x=Date))+
+  geom_ribbon(aes(ymin=Lower,ymax=Upper),fill="#B38B70",alpha=.25)+
+  geom_line(aes(y=Actual,colour="Actual"),linewidth=.9)+
+  geom_line(aes(y=Forecast,colour="Forecast"),linewidth=.9)+
+  scale_colour_manual(values=c("Actual"="#0B3041","Forecast"="#CB7A09"))+
+  scale_y_continuous(labels=label_number(big.mark=",",accuracy=1))+
+  scale_x_date(date_breaks="3 months",date_labels="%b %Y")+
+  labs(
+    title="Out-of-Sample PSCE Forecast Performance",
+    subtitle="Actual versus VECM forecast over the last 24 months",
+    x=NULL,
+    y="PSCE (N$ million)",
+    colour=NULL,
+    caption="Source: Bank of Namibia and author's estimates")+
+  theme_minimal(base_size=12)+
+  theme(
+    plot.title=element_text(face="bold",size=14,hjust=.5),
+    plot.subtitle=element_text(size=11,hjust=.5,margin=margin(b=10)),
+    axis.text.x=element_text(angle=45,hjust=1,size=8),
+    axis.text.y=element_text(size=9),
+    axis.title.y=element_text(size=10),
+    legend.position="top",
+    panel.background=element_rect(fill="grey96",colour="grey70",linewidth=.6),
+    panel.grid.major.y=element_line(colour="white",linewidth=.7),
+    panel.grid.minor.y=element_line(colour="white",linewidth=.05),
+    panel.grid.major.x=element_blank(),
+    panel.grid.minor.x=element_blank())
+
+
+#=========================================================================
+#                    Future 31 months forecast
+#=========================================================================
+historical_psce <- Namibia_PSCE %>%
+  dplyr::select(Date,PSCE)
+
+ggplot()+ 
+  geom_line(data=historical_psce,aes(Date,PSCE),colour="#0B3041",
+                    linewidth=.9)+
+  geom_ribbon(data=future_forecast_table,aes(x=Date,ymin=Lower,ymax=Upper),
+              fill="#B38B70",alpha=.25)+
+  geom_line(data=future_forecast_table,aes(Date,Forecast),colour="#CB7A09",
+    linewidth=1)+
+  geom_vline(xintercept=last_date,linetype="dashed",colour="grey40")+
+  annotate("text",x=last_date,y=max(c(historical_psce$PSCE,future_forecast_table$Upper)),label="Forecast starts",hjust=1.05,vjust=1.5,size=3)+
+  scale_y_continuous(labels=scales::label_number(big.mark=","))+
+  labs(
+    title="31-Month Forecast of Private Sector Credit Extension",
+    subtitle="VECM forecast with 95% prediction interval",
+    x=NULL,
+    y="PSCE (N$ million)",
+    caption="Historical values are shown in blue. Forecast values are shown in orange.")+
+  theme_minimal(base_size=12)+
+  theme(
+    plot.title=element_text(face="bold",size=14,hjust=.5),
+    plot.subtitle=element_text(size=11,hjust=.5),
+    axis.text.x=element_text(angle=45,hjust=1,size=8),
+    panel.background=element_rect(fill="grey96",colour="grey70"),
+    panel.grid.major.y=element_line(colour="white"),
+    panel.grid.minor.y=element_line(colour="white"),
+    panel.grid.major.x=element_blank(),
+    panel.grid.minor=element_blank())
+```
+
+# 8 Additional Analysis
+
+## 8.1 Granger Causality
+
+### Objective
+
+Investigate short-run predictive relationships.
+
+### Questions
+
+-   Do interest rates help predict PSCE?
+
+```{r}
+vecm <- cajorls(johansen_trace_log,r=2)
+
+response_matrix<-vecm$rlm$model[["z@Z0"]]
+
+colnames(response_matrix)
+
+vecm_model_data <- data.frame(
+  ln_PSCE.d=response_matrix[,"ln_PSCE.d"],
+  vecm$rlm$model[names(vecm$rlm$model)!="z@Z0"],
+  check.names=FALSE)
+
+psce_model <- lm(
+  ln_PSCE.d~ect1+ect2+
+    ln_PSCE.dl1+Repo_rate.dl1+Prime_rate.dl1+ln_CPI.dl1+
+    ln_PSCE.dl2+Repo_rate.dl2+Prime_rate.dl2+ln_CPI.dl2-1,
+  data=vecm_model_data)
+
+repo_granger <- car::linearHypothesis(
+  psce_model,
+  c("Repo_rate.dl1=0","Repo_rate.dl2=0"),
+  test="F")
+
+
+prime_granger <- car::linearHypothesis(
+  psce_model,
+  c("Prime_rate.dl1=0","Prime_rate.dl2=0"),
+  test="F")
+
+cpi_granger <- car::linearHypothesis(
+  psce_model,
+  c("ln_CPI.dl1=0","ln_CPI.dl2=0"),
+  test="F")
+
+monetary_granger <- car::linearHypothesis(psce_model,
+  c("Repo_rate.dl1=0",
+    "Repo_rate.dl2=0",
+    "Prime_rate.dl1=0",
+    "Prime_rate.dl2=0"),
+  test="F")
+
+extract_granger <- function(test_object,hypothesis){
+  f_stat <- as.numeric(test_object[2,"F"])
+  p_value <- as.numeric(test_object[2,"Pr(>F)"])
+  tibble(
+    Hypothesis=hypothesis,
+    F_Statistic=f_stat,
+    P_Value=p_value)
+  }
+
+granger_table <- bind_rows(
+  extract_granger(repo_granger,"Repo rate does not Granger-cause PSCE"),
+  extract_granger(prime_granger,"Prime rate does not Granger-cause PSCE"),
+  extract_granger(cpi_granger,"CPI does not Granger-cause PSCE"),
+  extract_granger(
+    monetary_granger,
+    "Repo and prime rates jointly do not Granger-cause PSCE")) %>%
+  mutate(
+    F_Statistic=round(F_Statistic,3),
+    P_Value=round(P_Value,4),
+    Significance=case_when(
+      P_Value<0.001~"***",
+      P_Value<0.01~"**",
+      P_Value<0.05~"*",
+      P_Value<0.10~".",
+      TRUE~""),
+    Decision=case_when(
+      P_Value<0.05~"Reject H₀",
+      TRUE~"Fail to reject H₀"),
+    Conclusion=case_when(
+      P_Value<0.05~
+        "Evidence of short-run Granger causality toward PSCE",
+      TRUE~
+        "No sufficient evidence of short-run Granger causality toward PSCE"))
+
+
+knitr::kable(
+granger_table,
+caption="Future Forecasted Data")
+```
+
+### Granger Causality Tests
+
+-   The Granger causality tests indicate that Repo Rate, Prime Rate, and CPI do not Granger-cause private sector credit extension (PSCE), as all p-values are greater than 0.05.
+
+-   The joint test also shows that Repo Rate and Prime Rate together do not Granger-cause PSCE (*p* = 0.370), indicating that their combined past values do not significantly improve the prediction of private sector credit.
+
+-   These findings suggest that **past changes in interest rates and inflation do not provide significant short-run predictive information for future movements in PSCE**.
+
+-   **Overall**, the results imply that **PSCE is not driven by short-run changes in monetary policy or inflation alone**, supporting the VECM findings that private sector credit is primarily influenced by **long-run equilibrium relationships** rather than short-run causal effects.
+
+## 8.2 Structural Breaks
+
+### Objective
+
+Has the average growth rate of Private Sector Credit Extension (PSCE) changed significantly over time, and if so, how many times and when?
+
+### Questions
+
+-   When did structural changes occur?
+
+-   Are they associated with major economic events?
+
+```{r}
+break_data<-Namibia_PSCE_log%>%
+arrange(Date)%>%
+mutate(PSCE_YoY=(ln_PSCE-lag(ln_PSCE,12))*100)%>%
+filter(!is.na(PSCE_YoY))
+
+bp_full<-breakpoints(
+   PSCE_YoY~1,
+   data=break_data,
+   h=.15,
+   breaks=5)
+
+bp_bic<-BIC(bp_full)
+
+bic_table<-tibble(
+              Number_of_Breaks=0:(length(bp_bic)-1),
+              BIC=as.numeric(bp_bic))%>%
+          mutate(
+              BIC=round(BIC,2),
+              Selected=if_else(BIC==min(BIC,na.rm=TRUE),"Selected",""))
+
+optimal_breaks<-bic_table$Number_of_Breaks[which.min(bic_table$BIC)]
+
+
+bp_model<-breakpoints(PSCE_YoY~1,data=break_data,h=.15,breaks=optimal_breaks)
+
+break_indices<-bp_model$breakpoints
+break_indices<-break_indices[!is.na(break_indices)]
+
+if(length(break_indices)>0){
+
+break_dates<-break_data$Date[break_indices]
+
+break_dates_table<-tibble(Break_Number=seq_along(break_indices),
+                          Observation_Index=break_indices,Break_Date=break_dates, PSCE_YoY_at_Break=round(break_data$PSCE_YoY[break_indices],2))
+
+}else{
+
+break_dates_table<-tibble(Break_Number=integer(),Observation_Index=integer(),Break_Date=as.Date(character()),PSCE_YoY_at_Break=numeric())
+}
+
+
+knitr::kable(
+break_dates_table,
+caption="Break Date(s)")
+
+break_data$Regime<-breakfactor(bp_model)
+
+regime_summary<-break_data%>%
+      group_by(Regime)%>%
+      summarise(
+                Start_Date=min(Date),
+                End_Date=max(Date),
+                Observations=n(),
+                Mean_Growth=mean(PSCE_YoY),
+                Median_Growth=median(PSCE_YoY),
+                Minimum_Growth=min(PSCE_YoY),
+                Maximum_Growth=max(PSCE_YoY),
+                Volatility=sd(PSCE_YoY),
+      .groups="drop")%>%
+      mutate(
+      across(c(Mean_Growth,Median_Growth,Minimum_Growth,Maximum_Growth,Volatility),
+               ~round(.x,2)),
+      Interpretation=case_when(
+                              Mean_Growth>=10~"High average credit growth",
+                              Mean_Growth>=5~"Moderate average credit growth",
+                              Mean_Growth>=0~"Low positive credit growth",
+                              TRUE~"Average credit contraction"))
+
+
+knitr::kable(
+regime_summary,
+caption="Regime Summary")
+
+
+regime_labels<-regime_summary%>%
+mutate(Label_Date=Start_Date+(End_Date-Start_Date)/2,
+       Label_Y=max(break_data$PSCE_YoY,na.rm=TRUE)-c(12.5,4),
+       Label=paste0(
+              if_else(Regime=="segment1","High-growth regime","Low-growth regime"),
+"\nMean growth: ",round(Mean_Growth,1),"%"))
+
+break_date<-break_dates[1]
+
+ggplot(break_data,aes(x=Date,y=PSCE_YoY,colour=Regime))+
+geom_line(linewidth=.8)+
+geom_vline(xintercept=break_date,linetype="dashed",colour="grey30",linewidth=.7)+
+geom_text(data=regime_labels,aes(x=Label_Date,y=Label_Y,label=Label),
+          inherit.aes=FALSE,
+          fontface="bold",
+          size=3.4)+
+annotate("text",x=break_date,y=min(break_data$PSCE_YoY,na.rm=TRUE)+1,
+         label=paste0("Estimated break:\n",format(break_date,"%b %Y")),
+         colour="grey25",
+         fontface="bold",
+         size=3,
+         hjust=-.1)+
+scale_colour_manual(values=c(segment1="blue", segment2="red"))+
+labs(
+     title="Private Sector Credit Growth Across Structural Regimes",
+     subtitle="Bai-Perron estimation identifies one structural break",
+     y="YoY Growth (%)",
+     x="Date",
+     caption="Source: Author's calculations")+
+theme_minimal(base_size=12)+
+theme(
+     plot.title=element_text(face="bold",size=14,hjust=.5),
+     plot.subtitle=element_text(size=11,hjust=.5,margin=margin(b=10)),
+     axis.text.x=element_text(hjust=1,size=9),
+     axis.title.x = element_blank(),
+     axis.text.y=element_text(size=9),
+     axis.title.y=element_text(size=10),
+     legend.position="none",
+     panel.background=element_rect(fill="grey96",colour="grey70",linewidth=.6),
+     panel.grid.major.y=element_line(colour="white",linewidth=.7),
+     panel.grid.minor.y=element_line(colour="white",linewidth=.05),
+     panel.grid.major.x=element_blank(),
+     panel.grid.minor.x=element_blank())
+```
+
+### Structural Break Analysis of Private Sector Credit Growth
+
+-   The **Bai–Perron structural break test** identified **one significant structural break in December 2016**, indicating a permanent change in the behaviour of private sector credit growth.
+
+-   Before the break (**2006-2016**), Namibia experienced a **high-growth credit regime**, with average annual PSCE growth of approximately **12%**. This period was characterised by sustained and relatively strong credit expansion.
+
+-   After the break (**2017-2026**), the economy transitioned into a **low-growth credit regime**, with average annual PSCE growth declining to about **4.4%**, indicating a substantial moderation in credit expansion.
+
+-   The post-break period also exhibits greater fluctuations, including the sharp slowdown during the **COVID-19 pandemic**, followed by only a partial recovery in subsequent years.
+
+-   The structural break suggests that the slowdown in credit growth began **before the COVID-19 pandemic**, implying that the decline was likely driven by broader structural changes in the economy, while COVID-19 further reinforced the weaker credit environment.
+
+-   **Overall**, the results indicate that Namibia's private sector credit market shifted from a period of rapid expansion to one of more moderate and volatile growth after **December 2016**, highlighting a long-term change in the dynamics of credit extension that should be considered in monetary policy and forecasting analyses.
+
+## 8.3 Robustness Checks
+
+### Objective
+
+Assess the robustness of findings.
+
+### Questions
+
+-   Do results change under alternative specifications?
+
+```{r}
+estimate_robust_vecm <- function(K_value, rank_value=2){
+  jo_model <- ca.jo(vecm_data, type="trace", ecdet="const", K=K_value)
+  vecm_model <- cajorls(jo_model, r=rank_value)
+
+  response_matrix <- vecm_model$rlm$model[["z@Z0"]]
+
+  model_data <- data.frame(
+    ln_PSCE.d = response_matrix[,"ln_PSCE.d"],
+    vecm_model$rlm$model[names(vecm_model$rlm$model) != "z@Z0"],
+    check.names = FALSE)
+
+  regressors <- names(model_data)[names(model_data) != "ln_PSCE.d"]
+
+  psce_model <- lm(
+    reformulate(regressors, response="ln_PSCE.d", intercept=FALSE),
+    data=model_data)
+
+  coef_summary <- summary(psce_model)$coefficients
+
+  get_coef <- function(name){
+    if(name %in% rownames(coef_summary)) coef_summary[name,"Estimate"] else NA_real_
+  }
+
+  get_p <- function(name){
+    if(name %in% rownames(coef_summary)) coef_summary[name,"Pr(>|t|)"] else NA_real_
+  }
+
+  repo_terms <- grep("^Repo_rate\\.dl", rownames(coef_summary), value=TRUE)
+  prime_terms <- grep("^Prime_rate\\.dl", rownames(coef_summary), value=TRUE)
+  cpi_terms <- grep("^ln_CPI\\.dl", rownames(coef_summary), value=TRUE)
+
+  joint_test <- function(terms){
+    if(length(terms) == 0) return(c(F=NA_real_, P=NA_real_))
+    restrictions <- paste0(terms,"=0")
+    test <- car::linearHypothesis(psce_model, restrictions, test="F")
+    c(F=as.numeric(test[2,"F"]), P=as.numeric(test[2,"Pr(>F)"]))
+  }
+
+  repo_test <- joint_test(repo_terms)
+  prime_test <- joint_test(prime_terms)
+  cpi_test <- joint_test(cpi_terms)
+
+  vecm_var_temp <- vec2var(jo_model, r=rank_value)
+  serial_test <- serial.test(vecm_var_temp, lags.pt=12, type="PT.asymptotic")
+
+  results <- tibble(
+    VAR_Lag = K_value,
+    Cointegration_Rank = rank_value,
+    ECT1 = get_coef("ect1"),
+    ECT1_p = get_p("ect1"),
+    ECT2 = get_coef("ect2"),
+    ECT2_p = get_p("ect2"),
+    Repo_Joint_F = repo_test["F"],
+    Repo_Joint_p = repo_test["P"],
+    Prime_Joint_F = prime_test["F"],
+    Prime_Joint_p = prime_test["P"],
+    CPI_Joint_F = cpi_test["F"],
+    CPI_Joint_p = cpi_test["P"],
+    Serial_p = serial_test$serial$p.value,
+    ECT1_Stable = if_else(
+      !is.na(get_coef("ect1")) & get_coef("ect1") < 0 & get_p("ect1") < .05,
+      "Yes","No"),
+    Serial_Correlation = if_else(
+      serial_test$serial$p.value > .05,
+      "No","Yes"))
+
+  return(list(results = results, response_matrix = response_matrix))
+}
+
+
+robust_lags <- bind_rows(
+  estimate_robust_vecm(2,2)$results,
+  estimate_robust_vecm(3,2)$results,
+  estimate_robust_vecm(4,2)$results,
+  estimate_robust_vecm(6,2)$results) %>%
+  mutate(across(where(is.numeric), ~round(.x,4)))
+
+
+knitr::kable(
+robust_lags,
+caption="Robust Lags")
+```
+
+### Robustness Check
+
+To assess the robustness of the VECM results, the model was estimated using alternative lag lengths (**2, 3, 4, and 6 lags**) while maintaining a **cointegration rank of 2**.
+
+-   Across all lag specifications, the cointegration rank remained unchanged, indicating that the identified long-run relationship is robust to changes in lag length.
+
+-   The first error correction term (ECT1) remained negative across all models and became statistically significant for lag lengths 3, 4, and 6, confirming the presence of a stable long-run equilibrium adjustment.
+
+-   The second error correction term (ECT2) became significant only at higher lag lengths (4 and 6), but its coefficient remained relatively small, suggesting a limited contribution to short-run adjustment.
+
+-   The Granger causality results were consistent across all specifications. Repo Rate, Prime Rate, and CPI did not significantly Granger-cause PSCE, indicating that the absence of short-run predictive effects is robust to alternative lag selections.
+
+-   The diagnostic tests reveal a trade-off between lag specifications. The 3-lag model eliminated serial correlation (Portmanteau p = 0.0987) while maintaining a stable error correction mechanism. Although the 6-lag model also produced a stable ECT, it exhibited evidence of serial correlation, whereas the 2-lag model failed to produce a significant error correction term.
+
+Overall, the main findings remain unchanged across alternative lag lengths: the evidence consistently supports a **stable long-run relationship** between PSCE and the macroeconomic variables, while **short-run causal effects remain insignificant**. The **3-lag specification** was therefore retained as the preferred model because it provides the best balance between statistical adequacy, dynamic stability, and well-behaved residuals.
+
+# 9. Conclusion
+
+## 9.1 Main Descriptive Findings
+
+The descriptive analysis revealed that **Private Sector Credit Extension (PSCE) increased consistently between 2006 and 2026**, reflecting sustained long-term growth in private sector lending in Namibia. Household credit remained the largest contributor to total PSCE throughout the study period, although the share of business credit gradually increased, indicating a more balanced credit market over time. Mortgage lending dominated household credit, while business lending progressively shifted from overdrafts toward other loans and advances. The annual distribution and growth analyses showed that credit expansion was strongest during **2012-2016**, slowed noticeably after **2017**, and weakened further during the **COVID-19 pandemic**, before recovering moderately. The Bai-Perron structural break analysis confirmed that **December 2016** marked a significant transition from a high-growth credit regime (12%) to a lower-growth regime (4.4%), suggesting that the slowdown began before the pandemic.
+
+## 9.2 Main Econometric Findings
+
+The econometric analysis showed that all variables (**PSCE, Repo Rate, Prime Rate, and CPI**) were **non-stationary in levels but stationary after first differencing**, indicating that they are integrated of order one, I(1). The Johansen cointegration tests confirmed the existence of **two long-run cointegrating relationships**, justifying the use of the **Vector Error Correction Model (VECM)**.
+
+The VECM results indicate that PSCE adjusts toward its long-run equilibrium, with the first error correction term being negative and statistically significant, although the speed of adjustment is relatively slow. In contrast, short-run changes in the repo rate, prime lending rate, and inflation were not statistically significant, suggesting that monetary policy and inflation influence private sector credit primarily through long-run adjustments rather than immediate effects. These findings were further supported by the Granger causality tests, which found no evidence of short-run predictive causality from interest rates or inflation to PSCE.
+
+Impulse response analysis demonstrated that positive shocks to interest rates and inflation gradually reduce private sector credit over time, while forecast evaluation showed that the VECM achieved strong out-of-sample performance over the final **24 months**, with a **MAPE of only 1.49%** and all observations falling within the 95% prediction intervals. Robustness checks using alternative lag lengths confirmed that the main conclusions remained unchanged, supporting the reliability of the estimated long-run relationships.
+
+The FEVD results suggest that private sector credit is largely self-driven in the short run but becomes increasingly influenced by monetary policy over longer horizons. Among the external variables, the repo rate is the most important source of forecast uncertainty, followed closely by the prime lending rate, while inflation plays only a limited role throughout the forecast period.
+
+## 9.3 Policy Implications
+
+The findings suggest that monetary policy affects private sector credit gradually rather than immediately. Consequently, policymakers should recognise that adjustments in the repo rate or commercial lending rates may require several months before their full effects on credit markets materialise.
+
+The identification of a structural break after 2016 also indicates that weaker credit growth reflects broader structural changes in the economy rather than temporary cyclical fluctuations alone. Therefore, policies aimed at stimulating productive private sector lending should extend beyond interest rate adjustments and include measures that improve business confidence, investment opportunities, and access to finance.
+
+Given that household borrowing continues to dominate private sector credit, policymakers should also encourage greater access to productive business financing, particularly for small and medium-sized enterprises, to support economic diversification and sustainable long-term growth.
+
+## 9.4 Limitations
+
+This study focused on a relatively limited set of macroeconomic variables, namely the repo rate, prime lending rate, and inflation. Other important determinants of private sector credit, such as GDP growth, unemployment, exchange rates, income, financial development, and sector-specific factors, were not included.
+
+In addition, although the VECM satisfied the key assumptions of cointegration, dynamic stability, and absence of serial correlation, the residuals exhibited non-normality and heteroskedasticity, which may influence statistical inference. Finally, the forecasts assume that historical relationships remain stable over the forecast horizon and therefore may not fully capture unexpected economic shocks or structural changes.
+
+## 9.5 Recommendations
+
+-   Future studies should incorporate additional macroeconomic variables such as GDP, unemployment, exchange rates, money supply, and sectoral output to provide a more comprehensive explanation of private sector credit dynamics.
+
+-   Further research should investigate the determinants of business and household credit separately, as the descriptive analysis shows distinct borrowing patterns between the two sectors.
+
+-   Given the structural break identified in December 2016, future studies should explicitly account for structural changes using regime-switching or time-varying parameter models.
+
+-   Policymakers should complement monetary policy with structural reforms that promote productive investment, improve access to business finance, and strengthen private sector confidence.
+
+-   The strong forecasting performance of the VECM suggests that it can serve as a useful tool for the Bank of Namibia, commercial banks, and other policymakers to monitor future credit developments and support evidence-based monetary and financial policy decisions.

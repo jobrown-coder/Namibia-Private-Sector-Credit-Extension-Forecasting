@@ -1,0 +1,15 @@
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+
+.quarto/
+_cache/
+
+*.log
+*.aux
+*.toc
+*.out
+
+.DS_Store
+Thumbs.db
