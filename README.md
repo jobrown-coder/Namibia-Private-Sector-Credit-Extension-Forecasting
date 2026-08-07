@@ -25,6 +25,12 @@ The study aims to:
 
 ---
 
+## Full Document
+
+-https://jobrown-coder.github.io/Namibia-Private-Sector-Credit-Extension-Forecasting/
+
+---
+
 ## Dataset
 
 **Source**
